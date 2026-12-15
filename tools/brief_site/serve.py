@@ -18,6 +18,7 @@ from eventlog import EventLog  # noqa: E402
 import points as points_mod  # noqa: E402
 import ai as ai_mod  # noqa: E402
 import builder  # noqa: E402
+import dayclock  # noqa: E402
 from datetime import date, datetime, timedelta  # noqa: E402
 
 
@@ -48,12 +49,18 @@ DATA = os.path.join(HERE, "data")
 STATE = os.path.join(HERE, "state")
 LOG = EventLog(STATE)
 ROOT = None
+DBMODE = None      # set by --db: the dbapi module, and leads/kills/builds come from SQLite
+DEMO = False       # --db pointed at db/demo.db: the Reset button is allowed
 
 
 def rebuild():
     """Re-parse the workspace. Safe to call any time; never writes to markdown."""
     env = dict(os.environ, JOBHUNT_ROOT=ROOT)
     outs = []
+    if os.environ.get("JOBHUNT_DATA"):            # someone else's workspace: suggestions from real reqs
+        r = subprocess.run([sys.executable, os.path.join(HERE, "plan.py"), "--workspace", ROOT,
+                            "--data", os.environ["JOBHUNT_DATA"]], capture_output=True, text=True, timeout=300)
+        outs.append((r.stdout or r.stderr or "").strip())
     for script in ("build_site.py", "build_events.py"):
         try:
             r = subprocess.run([sys.executable, os.path.join(HERE, script)],
@@ -67,10 +74,7 @@ def rebuild():
 # ---------------------------------------------------------------- calendar + history
 def _local_day(ts):
     """Event-log timestamps are UTC; the day they belong to is the user's local day."""
-    try:
-        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).astimezone().date().isoformat()
-    except Exception:
-        return str(ts)[:10]
+    return dayclock.logical_day(ts)   # day runs brief-to-brief, not midnight-to-midnight
 
 
 def _load(name, default):
@@ -93,6 +97,31 @@ def pins():
     return sorted(live.values(), key=lambda x: (x.get("date", ""), x.get("time") or "99"))
 
 
+def projects():
+    """Projects come from config.json; their log is project / project_ai events."""
+    entries = {}
+    for e in LOG.all_events():
+        if e["kind"] in ("project", "project_ai"):
+            p = e.get("payload") or {}
+            entries.setdefault(p.get("project"), []).append(
+                {"ts": e["ts"], "who": "you" if e["kind"] == "project" else "claude",
+                 "text": p.get("text", ""), "id": e["id"]})
+    pj = os.path.join(DATA, "projects.json")       # a workspace's own suggestions (plan.py)
+    own = json.load(open(pj, encoding="utf-8")).get("projects") if os.path.exists(pj) else None
+    return {"projects": own if own is not None else (cfg().get("projects") or []), "entries": entries}
+
+
+def whoami():
+    """First name for the greeting: the workspace profile's Name line, else config.json "name"."""
+    try:
+        m = re.search(r"^Name:\s*(\S+)", open(os.path.join(ROOT, "profile.md"), encoding="utf-8").read(), re.M)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return cfg().get("name", "")
+
+
 def history():
     days = {d: list(v) for d, v in _load("history_static.json", {"days": {}}).get("days", {}).items()}
     seen = set()
@@ -100,7 +129,7 @@ def history():
         p = e.get("payload") or {}
         k = e["kind"]
         if "smoke" in str(p.get("key", "")).lower() or "SMOKE TEST" in str(p.get("label", "")):
-            continue  # setup self-tests are not things the user did
+            continue  # setup self-tests are not things he did
         if k == "check" and p.get("checked") and p.get("key") not in seen:
             seen.add(p.get("key"))
             kind = p.get("kind") or "task"
@@ -110,8 +139,12 @@ def history():
             days.setdefault(_local_day(e["ts"]), []).append(
                 {"kind": kind, "label": label, "source": "dashboard", "id": e["id"]})
         elif k == "win":
-            days.setdefault(p.get("date") or _local_day(e["ts"]), []).append(
+            days.setdefault(dayclock.win_day(p.get("date"), e["ts"]), []).append(
                 {"kind": "win", "label": p.get("text", ""), "source": "you", "id": e["id"]})
+        elif k == "project":
+            days.setdefault(_local_day(e["ts"]), []).append(
+                {"kind": "project", "label": (p.get("title", "Project") + ": " + p.get("text", ""))[:160],
+                 "source": "you", "id": e["id"]})
         elif k == "note":
             days.setdefault(_local_day(e["ts"]), []).append(
                 {"kind": "note", "label": "Note: " + (p.get("text", "")[:120]), "source": "dashboard"})
@@ -143,7 +176,7 @@ def ai_context():
                          f"{(e.get('catch') or '')[:160]} {e.get('url','')}")
     pp = [p for p in pins() if p.get("date", "") >= today]
     if pp:
-        lines.append("PINNED ON THEIR CALENDAR:")
+        lines.append("PINNED ON HIS CALENDAR:")
         lines += [f"- {p['date']} {p.get('time','')} {p.get('title','')}" for p in pp[:20]]
     h = history()["days"]
     recent = sorted(h)[-10:]
@@ -168,14 +201,11 @@ def ai_context():
 
 
 def cfg():
-    # config.json is yours and gitignored; config.example.json is the shipped default.
-    for name in ("config.json", "config.example.json"):
-        try:
-            with open(os.path.join(HERE, name), encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            continue
-    return {}
+    try:
+        with open(os.path.join(HERE, "config.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -194,6 +224,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
+        return True          # lets the SQLite-mode routes say "handled"
 
     def _file(self, path):
         if not os.path.exists(path):
@@ -207,11 +238,104 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # ---------- SQLite mode ----------
+    def _db_get(self, name):
+        D = DBMODE
+        if name == "leads":
+            return self._json(D.leads())
+        if name == "leadkills":
+            return self._json({"leadkills": D.leadkills(), "presets": (cfg().get("kill_reasons") or {})})
+        if name == "checks":
+            return self._json({"checks": D.checks()})
+        if name == "buildreqs":
+            reqs, st = D.builds()
+            return self._json({"buildreqs": reqs, "status": st, "instant": True})
+        if name == "stats":
+            n = sum(1 for L in D.leads() if L["applied"])
+            return self._json({"applied_count": n, "screened_out": len(D.leadkills()),
+                               "latest_brief": "SQLite", "demo": DEMO, "db": True})
+        if name.startswith("pdf/"):
+            import render
+            f = render.out_dir() / (name.split("/")[1].split("?")[0] + ".pdf")
+            if not f.exists():
+                return self._json({"error": "no pdf yet"}, 404)
+            data = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return True
+        if name.startswith("materials/"):
+            jid = int(name.split("/")[1])
+            v = D.materials_view(jid, materials_mod.profile_text(cfg()))
+            return self._json(v or {"error": "no such job"}, 200 if v else 404)
+        return None
+
+    def _db_post(self, p, body):
+        D = DBMODE
+        key = (body.get("key") or "").strip()
+        if p == "/api/check" and key.startswith("applied-db-"):
+            LOG.append("check", {"key": key, "checked": bool(body.get("checked")), "label": body.get("label") or "",
+                                 "kind": "applied", "url": body.get("url") or ""})   # keeps points working
+            D.check(key, bool(body.get("checked")))
+            return self._json({"ok": True, "checks": D.checks(), "pending": 0})
+        if p == "/api/kill" and key.startswith("kill-db-"):
+            tier, reason = (body.get("tier") or "").lower(), (body.get("reason") or "").strip()
+            if tier not in ("red", "yellow", "dead"):
+                return self._json({"error": "tier must be red, yellow or dead"}, 400)
+            if tier in ("red", "yellow") and not reason:
+                return self._json({"error": f"{tier} requires a reason"}, 400)
+            D.kill(key, tier, reason)
+            return self._json({"ok": True, "leadkills": D.leadkills(), "pending": 0})
+        if p == "/api/unkill" and key.startswith("kill-db-"):
+            D.unkill(key)
+            return self._json({"ok": True, "leadkills": D.leadkills(), "pending": 0})
+        if p == "/api/build" and key.startswith("build-db-"):
+            materials_mod.start(D.job_id(key), cfg())
+            reqs, st = D.builds()
+            return self._json({"ok": True, "buildreqs": reqs, "status": st, "pending": 0})
+        if p == "/api/render":
+            jid = int(body.get("id") or 0)
+            m = DBMODE.db.get_materials(jid) or {}
+            b = m.get("body") or {}
+            if not b.get("v2"):
+                return self._json({"error": "no v2 to render"}, 400)
+            materials_mod.try_render(jid, b, materials_mod.profile_text(cfg()))
+            DBMODE.db.set_materials(jid, m["stage"], b)
+            return self._json({"ok": "pdf" in b, "pdf": b.get("pdf"), "error": b.get("pdf_error")})
+        if p == "/api/coverletter":
+            seeds = [str(x)[:300] for x in (body.get("seeds") or []) if str(x).strip()][:6]
+            if not seeds:
+                return self._json({"error": "give at least one phrase"}, 400)
+            try:
+                cl = materials_mod.cover_letter(int(body.get("id") or 0), seeds, cfg())
+            except Exception as e:   # noqa: BLE001
+                return self._json({"error": str(e)[:300]}, 500)
+            return self._json({"ok": True, "cover_letter": cl})
+        if p == "/api/demo/reset":
+            if not DEMO:
+                return self._json({"error": "reset only works on the demo database"}, 403)
+            import shutil
+            shutil.rmtree(STATE + "-demo", ignore_errors=True)
+            os.makedirs(STATE + "-demo", exist_ok=True)
+            import render
+            shutil.rmtree(render.out_dir(), ignore_errors=True)
+            r = subprocess.run([sys.executable, os.path.join(HERE, "..", "..", "db", "demo_seed.py")],
+                               capture_output=True, text=True, timeout=60)
+            return self._json({"ok": r.returncode == 0, "out": (r.stdout or r.stderr)[-500:]})
+        return None
+
     # ---------- GET ----------
     def do_GET(self):
         p = urlparse(self.path).path
         if p.startswith("/api/"):
             name = p[len("/api/"):].strip("/")
+            if DBMODE:
+                r = self._db_get(name)
+                if r is not None:
+                    return r
             if name in ("leads", "briefs", "briefs_raw", "stats", "study",
                         "notes", "platforms", "tasks", "events"):
                 return self._file(os.path.join(DATA, f"{name}.json"))
@@ -234,6 +358,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"checks": LOG.checks()})
             if name == "pins":
                 return self._json({"pins": pins()})
+            if name == "projects":
+                return self._json(projects())
+            if name == "whoami":
+                return self._json({"name": whoami()})
             if name == "history":
                 return self._json(history())
             if name == "engine":
@@ -257,6 +385,11 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(n) or b"{}")
         except Exception:
             return self._json({"error": "bad json"}, 400)
+
+        if DBMODE:
+            r = self._db_post(p, body)
+            if r is not None:
+                return r
 
         if p == "/api/check":
             key = (body.get("key") or "").strip()
@@ -369,8 +502,31 @@ class Handler(SimpleHTTPRequestHandler):
             text = (body.get("text") or "").strip()
             if not text:
                 return self._json({"error": "text required"}, 400)
-            add_win(body.get("date") or date.today().isoformat(), text)
+            add_win(body.get("date") or dayclock.today(), text)
             return self._json({"ok": True, "history": history(), "pending": len(LOG.pending())})
+
+        if p == "/api/project":
+            pid = (body.get("id") or "").strip()
+            text = (body.get("text") or "").strip()
+            proj = next((x for x in (cfg().get("projects") or []) if x.get("id") == pid), None)
+            if not proj or not text:
+                return self._json({"error": "project id and text required"}, 400)
+            import uuid
+            past = [(x["ts"][:16], "William", x["text"]) if x["who"] == "you" else (x["ts"][:16], "Claude", x["text"])
+                    for x in projects()["entries"].get(pid, [])]
+            LOG.append("project", {"key": "proj-" + uuid.uuid4().hex[:12], "project": pid,
+                                   "title": proj.get("title", ""), "text": text[:2000]})
+            reply = ""
+            if body.get("ask", True):
+                res = ai_mod.project_ask(text, proj, past, cfg())
+                reply = (res.get("reply") or "")[:1500]
+                LOG.append("project_ai", {"key": "projai-" + uuid.uuid4().hex[:12], "project": pid,
+                                          "text": reply, "engine": res.get("engine")})
+                for w in (res.get("wins") or [])[:4]:
+                    if w.get("text"):
+                        add_win(w.get("date") or dayclock.today(), w["text"], source="project")
+            return self._json({"ok": True, "reply": reply, "projects": projects(),
+                               "pending": len(LOG.pending())})
 
         if p == "/api/ask":
             q = (body.get("q") or "").strip()
@@ -383,7 +539,7 @@ class Handler(SimpleHTTPRequestHandler):
                     made_pins.append(add_pin(pn, source="ask"))
             for w in (res.get("wins") or [])[:6]:
                 if w.get("text"):
-                    add_win(w.get("date") or date.today().isoformat(), w["text"], source="ask")
+                    add_win(w.get("date") or dayclock.today(), w["text"], source="ask")
                     made_wins.append(w)
             LOG.append("ask", {"key": "ask-log", "q": q[:600], "reply": (res.get("reply") or "")[:1200],
                                "engine": res.get("engine")})
@@ -436,17 +592,43 @@ def add_win(d, text, source="dashboard"):
                               "text": text[:400], "source": source})
 
 
+def use_db(path):
+    """Switch leads, kills, ticks and builds over to SQLite."""
+    global DBMODE, DEMO, materials_mod, LOG, DATA
+    os.environ["JOBHUNT_DB"] = os.path.abspath(path)
+    if os.path.basename(path) == "demo.db":
+        LOG = EventLog(STATE + "-demo")     # booth clicks never touch the real tick log
+    elif os.path.dirname(os.path.abspath(path)) != os.path.abspath(os.path.join(HERE, "..", "..", "db")):
+        # Another person's workspace (the test user Alex): ticks and parsed data live
+        # beside that database, never in this repo's state/ or data/.
+        side = os.path.join(os.path.dirname(os.path.abspath(path)), "dashboard")
+        LOG, DATA = EventLog(os.path.join(side, "state")), os.path.join(side, "data")
+        os.environ["JOBHUNT_DATA"] = DATA
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "db"))
+    import dbapi, materials as m   # noqa: E401 -- imported after JOBHUNT_DB is set
+    DBMODE, materials_mod = dbapi, m
+    DEMO = os.path.basename(path) == "demo.db"
+
+
+materials_mod = None
+
+
 def main():
     global ROOT
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--root", default=None)
     ap.add_argument("--no-open", action="store_true")
+    ap.add_argument("--db", default=None,
+                    help="serve leads from this SQLite file (db/jobs.db, or db/demo.db for the booth demo)")
     ap.add_argument("--no-build", action="store_true",
                     help="serve the existing data/*.json without re-parsing the workspace")
     a = ap.parse_args()
     ROOT = find_root(a.root)
     os.makedirs(DATA, exist_ok=True)
+    if a.db:
+        use_db(a.db)
+        print("database:", os.environ["JOBHUNT_DB"], "(demo)" if DEMO else "")
     print("workspace:", ROOT)
     print("(--no-build: serving cached data)" if a.no_build else rebuild())
     pend = len(LOG.pending())
@@ -494,7 +676,8 @@ def main():
 # code changes, but only if the new code compiles; a broken edit keeps the old
 # server running rather than taking the dashboard down.
 _RESTART = {"now": False}
-_WATCH = ("serve.py", "eventlog.py", "points.py", "ai.py", "builder.py")
+_WATCH = ("serve.py", "eventlog.py", "points.py", "ai.py", "builder.py", "dayclock.py",
+          "dbapi.py", "materials.py", "render.py", "../../db/db.py")
 
 
 def _code_mtimes():

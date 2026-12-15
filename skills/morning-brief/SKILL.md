@@ -37,15 +37,11 @@ ingest, has not delivered anything. If the build fails, say so in the notificati
 python3 tools/drift_check.py --live
 ```
 
-Optional: `drift_check.py` is a workspace-specific scanner for claims you have
-retired (old metrics, banned phrasings). If your workspace has no such file, skip
-this step.
-
 Exits non-zero when a live file still carries a claim an earlier ruling killed.
 Fix those before building anything, because the next resume will copy them forward.
 `applications/*` and the brief archive are history and are never rewritten.
 Unresolved conflicts live in `conflicts.md`; surface anything marked OPEN in the brief
-ONCE, then leave it alone until the user rules.
+ONCE, then leave it alone until William rules.
 
 ## STEP 0.5 — Drain the dashboard queue (RUN THIS BEFORE SEARCHING)
 
@@ -63,7 +59,7 @@ python3 tools/brief_site/drain_queue.py --root "$WORKSPACE"
 - It appends applications to `applied.md` in the canonical format, and tasks and
   notes to `dashboard-inbox.md`. **Read `dashboard-inbox.md` after draining** --
   notes the user wrote are addressed to this run.
-- **`BUILD MATERIALS:` lines are the user asking for a folder.** The dashboard's
+- **`BUILD MATERIALS:` lines are William asking for a folder.** The dashboard's
   "Build materials please" button drains into `dashboard-inbox.md` as
   `- BUILD MATERIALS: <lead> | <url> (requested ...)`. Treat every one not yet
   handled as a top-priority build THIS run, whatever its rank: verify the link on
@@ -72,7 +68,7 @@ python3 tools/brief_site/drain_queue.py --root "$WORKSPACE"
   free-text answer the form requires). Mark it `READY` in this run's brief table so
   the button disappears. If the lead fails a check, do not build; say why in the
   brief in one line. Freshness does not block a requested build: he chose it.
-- **Save every surfaced lead's JD (2026-11-19).** The dashboard's expanded
+- **Save every surfaced lead's JD (William, 2026-11-19).** The dashboard's expanded
   card shows the job description FIRST and the sweep's analysis under it. So for
   every lead that lands in a brief table, save the posting body verbatim (pulled
   from the employer API you already hit for liveness) to
@@ -80,7 +76,7 @@ python3 tools/brief_site/drain_queue.py --root "$WORKSPACE"
   URL, employer posting date), and put that path in the row's Materials cell:
   `NOT BUILT · JD saved: \`jds/<file>.md\``. A built folder's own `jd.md` is found
   automatically from the `applications/<folder>/` path. A `BUILD MATERIALS` line may
-  carry `USER SAYS: ...`: follow that note when building.
+  carry `WILLIAM SAYS: ...`: follow that note when building.
 - If it reports `queue empty`, say nothing about it in the brief. Silence is the
   normal case.
 
@@ -166,7 +162,7 @@ One short paragraph, not a lecture. End with: "Take this in a separate Claude ch
 
 `| # | Lead | Comp | Location | Apply link | Age | Verified | Materials |`
 
-Put employer AND role in the single `Lead` cell ("Acme - Software Engineer, Platform"). Do not split them into `Employer` and `Role` columns (the parser drops `Role`), and do not use `Item` without a leading `#` column. Every row carries a full `https://` apply link (employer ATS first, careers URL if none). Put this table under a heading that reads exactly `## Links and materials status`, with the table starting on the very next non-blank line: any prose line between the heading and the table ends the parser's table mode and every lead is silently dropped (this happened on the first 6am run that followed this rule). Prose goes after the table. A row containing the word KILLED is screened out of the dashboard by design, so killed items belong in the kill list below, not in this table.
+Put employer AND role in the single `Lead` cell ("Twilio - Software Engineer, Platform"). Do not split them into `Employer` and `Role` columns (the parser drops `Role`), and do not use `Item` without a leading `#` column. Every row carries a full `https://` apply link (employer ATS first, careers URL if none). Put this table under a heading that reads exactly `## Links and materials status`, with the table starting on the very next non-blank line: any prose line between the heading and the table ends the parser's table mode and every lead is silently dropped (this happened on the first 6am run that followed this rule). Prose goes after the table. A row containing the word KILLED is screened out of the dashboard by design, so killed items belong in the kill list below, not in this table.
 
 **8. Lead writeups.** Each lead's full paragraph from `nightly` (verbatim per STEP 4 above). Do not condense. The paragraph IS the value.
 

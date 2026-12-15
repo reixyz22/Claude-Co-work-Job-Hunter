@@ -30,7 +30,7 @@ justify the run, and do not spend the karma/board bookkeeping ceremony of `night
 hit — reserve a formal `ghost.md` kill for something worth remembering (a real eligibility gate, a
 scam pattern, a company that earns a RED card).
 
-## STEP 1 — Scan the window, in TWO passes
+## STEP 1 — Scan the window, in THREE passes
 
 The window runs from the last completed check through today, including any lapsed days (a Monday run
 covers the weekend).
@@ -45,6 +45,23 @@ Pass 2 is not optional and its filter is the whole point. Mail providers routine
 digests as Promotions, which makes them invisible to pass 1 *by construction*. A channel that "stopped
 arriving" is a categorization question before it is ever a market signal. Keep the sender list in sync
 with `alert-channels.md`.
+
+**Pass 3 — EVERY Promotions/Social thread in the window, read by subject (added 2026-11-28 after a real miss):**
+`after:YYYY/MM/DD before:YYYY/MM/DD (category:promotions OR category:social) -from:twitch.tv`
+Use the summary view, paginate to the end, and read every sender + subject line. Do not stop at pass 2.
+Open the full message for anything that matches a tripwire below, and list every tripwire hit in the
+writeup, even if it turns out to be nothing:
+- sender on a `.edu` or `.gov` domain, or any school or university the user applied to;
+- an ATS or employer domain (myworkday, greenhouse, ashby, lever, smartrecruiters, icims, workable,
+  a company in `applied.md`), or a recruiting subdomain (`recruiting.`, `careers.`, `talent.`);
+- subject words: admission, decision, congratulations, offer, accepted, interview, assessment,
+  "your application", "action needed", deadline, expires, scholarship, recruiter, referral.
+
+Why this pass exists: on 2026-11-24 the user's **graduate-school admission decision** arrived
+classified as Promotions. Pass 1 excluded it by design, pass 2 only looked at alert senders, and it went
+unreported for three days while applications went out without it. The same gap had already hidden a
+Roblox "Action Needed: online assessment" reminder (2026-11-06). Gmail's category is a guess about
+marketing, not about importance, so it can never be the reason a message goes unread.
 
 **Never assert a negative from a truncated scan.** Search APIs cap at `pageSize`. If a query returns
 exactly `pageSize` results, the set is truncated by definition and cannot support "nothing arrived

@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Job Hunter: poster panels v2</title>
+<style>
+  @page { size: letter portrait; margin: 0; }
+  :root { --ink:#1b1a2e; --dim:#55536b; --faint:#8d8aa3;
+          --pink:#ff5d8f; --orange:#ff9f43; --yellow:#ffd23f; --green:#2ec27e; --teal:#14b8a6; --blue:#3b82f6; --violet:#8b5cf6; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#cfcfd8; color:var(--ink); font:16px/1.45 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
+  .page { position:relative; width:8.5in; height:11in; margin:.3in auto; padding:.6in .6in .5in; overflow:hidden;
+          background:#fffdf8; break-after:page; page-break-after:always; display:flex; flex-direction:column; gap:18px; }
+  @media print { body{background:none} .page{margin:0} }
+  /* floaty bubbles */
+  .b { position:absolute; border-radius:50%; opacity:.55; filter:blur(1px); z-index:0; }
+  .page > *:not(.b) { position:relative; z-index:1; }
+  .kicker { font:700 14px "Cascadia Mono",Consolas,monospace; letter-spacing:.14em; text-transform:uppercase; }
+  h1 { font:800 70px/.98 "Segoe UI Variable Display","Segoe UI",sans-serif; margin:0; letter-spacing:-2px; }
+  h2 { font:800 46px/1.02 "Segoe UI Variable Display","Segoe UI",sans-serif; margin:0; letter-spacing:-1px; }
+  p { margin:0; }
+  .lead { font-size:22px; color:var(--dim); line-height:1.4; }
+  .pill { display:inline-block; padding:4px 12px; border-radius:99px; font:700 13px "Cascadia Mono",monospace; color:#fff; }
+  .bubble { border-radius:28px; padding:18px 20px; color:#fff; box-shadow:0 10px 24px -12px rgba(30,20,60,.45); }
+  .bubble b { display:block; font-size:21px; margin-bottom:4px; }
+  .bubble span { font-size:15.5px; opacity:.95; }
+  .p1 .bubble{padding:30px 26px} .p1 .bubble b{font-size:28px} .p1 .bubble span{font-size:19px}
+  .page:nth-of-type(1){background:#fff3d1} .page:nth-of-type(2){background:#ffe6e2} .page:nth-of-type(3){background:#e4edff}
+  .page:nth-of-type(4){background:#1b1a2e;color:#f4f1ff} .page:nth-of-type(4) .lead{color:#c9c5e0} .page:nth-of-type(4) .shot{border-color:#3a3756}
+  .page:nth-of-type(5){background:#e1f5e8} .page:nth-of-type(6){background:#fde6f1} .page:nth-of-type(7){background:#ffe8d2} .page:nth-of-type(8){background:#eee6ff} .page:nth-of-type(9){background:#dcf4ef}
+  .vs{display:grid;grid-template-columns:1fr 34px 1fr;gap:8px;align-items:stretch}
+  .vs>div{border-radius:20px;padding:12px 16px;font-size:17px;font-weight:600}
+  .vs .bad{background:rgba(255,255,255,.55);border:2px dashed #b9b5cc;color:#6d6a85}
+  .vs .good{background:#1b1a2e;color:#fff;box-shadow:0 10px 22px -12px rgba(30,20,60,.6)}
+  .page:nth-of-type(4) .vs .good{background:#2ec27e} .page:nth-of-type(4) .vs .bad{background:rgba(255,255,255,.06);border-color:#55536b;color:#b9b5d6}
+  .vs .x{display:flex;align-items:center;justify-content:center;font:800 24px sans-serif;color:#8d8aa3;padding:0}
+  .vs small{display:block;font:700 11px "Cascadia Mono",monospace;text-transform:uppercase;letter-spacing:.1em;opacity:.75;margin-bottom:3px}
+  .qr{background:#fff;border-radius:18px;padding:10px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 24px -14px rgba(30,20,60,.5)}
+  .qr img{width:120px;height:120px} .qr span{font-size:14px;color:var(--dim)} .qr b{display:block;color:var(--ink);font-size:17px}
+  .amz{background:#fff;border-radius:18px;padding:12px 16px;font-size:15px;color:var(--dim)} .amz b{color:var(--ink)}
+  .amz code{font:600 13px "Cascadia Mono",monospace;background:#ffe8d2;padding:1px 5px;border-radius:5px;color:var(--ink)}
+  .miss{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .miss>div{background:#2a2845;border-radius:22px;padding:13px 16px;font-size:13.8px;color:#d9d6f0;line-height:1.4}
+  .miss h4{margin:0 0 8px;font-size:19px;color:#fff} .miss p{margin:0 0 6px}
+  .miss em{font-style:normal;font:700 11px "Cascadia Mono",monospace;letter-spacing:.08em;text-transform:uppercase;margin-right:6px}
+  .miss .t1{color:#ffd23f} .miss .t2{color:#ff9ab8} .miss .t3{color:#5eead4}
+  .lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .lanes>div{background:#fff;border-radius:20px;padding:14px 16px;font-size:14px;color:var(--dim);box-shadow:0 10px 22px -16px rgba(30,20,60,.5)}
+  .lanes b{display:block;font-size:18px;color:var(--ink);margin-bottom:5px}
+  .hero{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .hero>div{background:#1b1a2e;color:#fff;border-radius:22px;padding:14px 16px}
+  .hero b{display:block;font:900 34px/1 'Segoe UI Variable Display',sans-serif;color:#ffd23f;margin-bottom:6px}
+  .hero span{font-size:14px;color:#d9d6f0}
+  .vt td{font-size:12px;padding:4px 6px} .vt{border-spacing:0 4px} .vt th{font-size:10.5px;padding:6px} .vt td.opt{font-size:12px;color:var(--dim);font-style:italic}
+  .foot { margin-top:auto; font:600 12px "Cascadia Mono",monospace; color:var(--faint); display:flex; justify-content:space-between; }
+  .shot { width:100%; border-radius:16px; border:3px solid #fff; box-shadow:0 14px 34px -14px rgba(30,20,60,.5); }
+  .big-num { font:900 120px/1 "Segoe UI Variable Display",sans-serif; letter-spacing:-4px; }
+  svg text { font-family:"Segoe UI",sans-serif; }
+  pre { margin:0; padding:14px 16px; border-radius:16px; background:#1b1a2e; color:#ece9ff;
+        font:13px/1.5 "Cascadia Mono",Consolas,monospace; white-space:pre-wrap; box-shadow:0 14px 30px -14px rgba(30,20,60,.6); }
+  pre .c{color:#8d8aa3} pre .k{color:#ffd23f} pre .s{color:#5eead4}
+  table { width:100%; border-collapse:separate; border-spacing:0 6px; font-size:15px; }
+  td, th { padding:9px 10px; text-align:center; }
+  th { font:700 12px "Cascadia Mono",monospace; color:var(--dim); text-transform:uppercase; }
+  td:first-child, th:first-child { text-align:left; }
+  tr.r td { background:#fff; } tr.r td:first-child { border-radius:12px 0 0 12px; font-weight:600; }
+  tr.r td:last-child { border-radius:0 12px 12px 0; background:#dcfce7; color:#166534; font-weight:800; }
+  .no { color:#c4c1d4; font-size:20px; } .meh { color:var(--orange); font-weight:600; font-size:13px; }
+.qt{background:#fffdf7;border-radius:14px;padding:10px 14px;margin:10px 0;box-shadow:0 2px 10px rgba(0,0,0,.06);font-size:13px}
+.qt>b{display:block;font-size:13px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
+.qt>div{display:grid;grid-template-columns:1fr auto 1.25fr;gap:8px;align-items:center;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.qt .bad{background:#ffe3e3;color:#8a1c1c;padding:6px 8px;border-radius:8px;text-decoration:line-through;text-decoration-color:#c0392b80}
+.qt .good{background:#ddf6e6;color:#145a32;padding:6px 8px;border-radius:8px;font-weight:600}
+.qt .x{font-size:18px;font-weight:700}
+.qt small{display:block;margin-top:7px;color:#55536b;font-size:11.5px;line-height:1.45}
+</style>
+</head>
+<body>
+
+<!-- ============ 1 · TITLE ============ -->
+<section class="page">
+  <div class="b" style="width:440px;height:440px;right:-150px;top:-140px;background:radial-gradient(circle at 30% 30%,#ffd23f,#ff9f43)"></div>
+  <div class="b" style="width:220px;height:220px;left:-100px;bottom:200px;background:radial-gradient(circle at 30% 30%,#a78bfa,#8b5cf6)"></div>
+  <div class="b" style="width:160px;height:160px;right:-40px;bottom:60px;background:radial-gradient(circle at 30% 30%,#5eead4,#14b8a6)"></div>
+  <div class="kicker" style="color:var(--violet)">Agent Fair · Chicago · designed &amp; built by William Pitts</div>
+  <h1 style="font-size:68px">The job hunter<br>that checks<br>its own work.</h1>
+  <p class="lead" style="font-size:21px">Other tools spray applications. This one finds the few roles worth your time,
+    writes a resume that can prove every line, and grades it like the company's screener before you apply.</p>
+  <img class="shot" src="img/grader.png" alt="Draft resume with the simulated screener's notes" style="border-color:#1b1a2e;max-height:3.2in;object-fit:cover;object-position:top">
+  <div class="hero">
+    <div><b>1,065</b><span>postings screened by code before a human saw one</span></div>
+    <div><b>4 in 10</b><span>killed leads looked real: dead, re-dated or scams</span></div>
+    <div><b>58 → 86</b><span>screener score, draft to second pass</span></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px">
+    <p style="font:800 22px/1.25 'Segoe UI Variable Display',sans-serif;max-width:3.9in">Hand-built SQL backend.<br>Two AI passes. Zero spam.</p>
+    <div class="qr"><img src="../qr-repo.svg" alt="QR code to the GitHub repo"><span><b>Scan for the repo</b>github.com/reixyz22/<br>Claude-Co-work-Job-Hunter<br>Open source · MIT</span></div>
+  </div>
+  <div class="foot"><span>Claude Code plugin · Python · SQLite · LaTeX</span><span>1</span></div>
+</section>
+
+<!-- ============ 2 · QUALITY OVER VOLUME ============ -->
+<section class="page">
+  <div class="b" style="width:340px;height:340px;right:-120px;top:-60px;background:radial-gradient(circle at 30% 30%,#ff9ab8,#ff5d8f)"></div>
+  <div class="b" style="width:180px;height:180px;left:-60px;bottom:140px;background:radial-gradient(circle at 30% 30%,#ffe58a,#ffd23f)"></div>
+  <div class="kicker" style="color:var(--pink)">Not another auto-apply bot</div>
+  <h2>Other tools brag about how many applications they send.<br>This one is picky.</h2>
+  <p class="lead">Spray-and-pray auto-apply is noisy and generic, and it burns the recruiter's time along with yours.
+    Here the agent does the sifting and a human approves every application.</p>
+  <div class="vs"><div class="bad"><small>Volume bots</small>noisy · generic · ignored</div><div class="x">→</div><div class="good"><small>Job Hunter</small>selective · tailored · reviewed</div></div>
+  <svg viewBox="0 0 720 330" width="100%">
+    <defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#3b82f6"/></linearGradient>
+          <linearGradient id="g2" x1="0" x2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#14b8a6"/></linearGradient>
+          <linearGradient id="g3" x1="0" x2="1"><stop offset="0" stop-color="#14b8a6"/><stop offset="1" stop-color="#2ec27e"/></linearGradient></defs>
+    <path d="M20 10 H700 L610 100 H110 Z" fill="url(#g1)"/>
+    <text x="360" y="52" text-anchor="middle" fill="#fff" font-size="30" font-weight="800">1,065 postings checked</text>
+    <text x="360" y="82" text-anchor="middle" fill="#fff" font-size="16">873 screened out before a human saw them</text>
+    <path d="M110 112 H610 L530 202 H190 Z" fill="url(#g2)"/>
+    <text x="360" y="154" text-anchor="middle" fill="#fff" font-size="28" font-weight="800">192 leads surfaced</text>
+    <text x="360" y="182" text-anchor="middle" fill="#fff" font-size="15">each with a real employer apply link</text>
+    <path d="M190 214 H530 L460 304 H260 Z" fill="url(#g3)"/>
+    <text x="360" y="256" text-anchor="middle" fill="#fff" font-size="28" font-weight="800">73 applied</text>
+    <text x="360" y="282" text-anchor="middle" fill="#fff" font-size="15">38% of surfaced leads</text>
+  </svg>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+    <div class="bubble" style="background:var(--violet)"><b>You stay in the loop</b><span>Nothing is ever sent or submitted for you.</span></div>
+    <div class="bubble" style="background:var(--blue)"><b>Materials for the best</b><span>Full builds go to top matches only.</span></div>
+    <div class="bubble" style="background:var(--green)"><b>Still keeps up</b><span>One sweep a day, 10-15 searches, one click to build more.</span></div>
+  </div>
+  <div class="foot"><span>Real numbers from the author's own job hunt pipeline</span><span>2</span></div>
+</section>
+
+<!-- ============ 3 · TWO PASSES ============ -->
+<section class="page">
+  <div class="b" style="width:300px;height:300px;left:-110px;top:-80px;background:radial-gradient(circle at 30% 30%,#93c5fd,#3b82f6)"></div>
+  <div class="b" style="width:220px;height:220px;right:-70px;bottom:80px;background:radial-gradient(circle at 30% 30%,#a78bfa,#8b5cf6)"></div>
+  <div class="kicker" style="color:var(--blue)">Two passes through everything</div>
+  <h2>Every lead and every resume gets checked twice.</h2>
+  <svg viewBox="0 0 720 560" width="100%">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#55536b"/></marker></defs>
+    <g font-size="15" font-weight="700" fill="#fff">
+      <!-- lead pipeline -->
+      <text x="10" y="22" fill="#55536b" font-size="13" font-family="Cascadia Mono">FINDING LEADS</text>
+      <rect x="10" y="36" width="160" height="74" rx="37" fill="#8b5cf6"/><text x="90" y="68" text-anchor="middle">Search</text><text x="90" y="88" text-anchor="middle" font-size="12" font-weight="400">small fast subagents</text>
+      <rect x="200" y="36" width="160" height="74" rx="37" fill="#3b82f6"/><text x="280" y="68" text-anchor="middle">Verify</text><text x="280" y="88" text-anchor="middle" font-size="12" font-weight="400">open the employer's page</text>
+      <rect x="390" y="36" width="150" height="74" rx="37" fill="#14b8a6"/><text x="465" y="68" text-anchor="middle">SQL filter</text><text x="465" y="88" text-anchor="middle" font-size="12" font-weight="400">repeats, ghosts, bans</text>
+      <rect x="570" y="36" width="140" height="74" rx="37" fill="#2ec27e"/><text x="640" y="68" text-anchor="middle">Rank</text><text x="640" y="88" text-anchor="middle" font-size="12" font-weight="400">fit score 0-100</text>
+    </g>
+    <g stroke="#55536b" stroke-width="2.5" fill="none" marker-end="url(#ar)">
+      <path d="M172 73 H196"/><path d="M362 73 H386"/><path d="M542 73 H566"/>
+      <path d="M640 112 V150 H90 V186"/>
+    </g>
+    <g font-size="15" font-weight="700" fill="#fff">
+      <text x="10" y="176" fill="#55536b" font-size="13" font-family="Cascadia Mono">MATERIALS FOR THE BEST MATCH</text>
+      <rect x="10" y="190" width="160" height="80" rx="22" fill="#ff9f43"/><text x="90" y="225" text-anchor="middle">Resume v1</text><text x="90" y="246" text-anchor="middle" font-size="12" font-weight="400">every line cites JD + profile</text>
+      <rect x="230" y="176" width="260" height="108" rx="54" fill="#ff5d8f"/><text x="360" y="216" text-anchor="middle" font-size="18">Grader sub-agent</text>
+      <text x="360" y="238" text-anchor="middle" font-size="12.5" font-weight="400">pretends to be this company's ATS:</text>
+      <text x="360" y="256" text-anchor="middle" font-size="12.5" font-weight="400">Greenhouse, Workday, Lever…</text>
+      <rect x="550" y="190" width="160" height="80" rx="22" fill="#2ec27e"/><text x="630" y="225" text-anchor="middle">Resume v2</text><text x="630" y="246" text-anchor="middle" font-size="12" font-weight="400">every note fixed</text>
+    </g>
+    <g stroke="#55536b" stroke-width="2.5" fill="none" marker-end="url(#ar)"><path d="M172 230 H226"/><path d="M492 230 H546"/></g>
+    <g>
+      <rect x="150" y="320" width="420" height="78" rx="20" fill="#1b1a2e"/>
+      <text x="360" y="352" text-anchor="middle" fill="#ffd23f" font-size="17" font-weight="800">Code check: is every quote real?</text>
+      <text x="360" y="376" text-anchor="middle" fill="#ece9ff" font-size="13">a plain string search of the JD and profile, no model involved</text>
+      <path d="M630 272 V300 H360 V316" stroke="#55536b" stroke-width="2.5" fill="none" marker-end="url(#ar)"/>
+    </g>
+    <g font-weight="800" text-anchor="middle">
+      <rect x="120" y="430" width="200" height="96" rx="48" fill="#fde2e4"/>
+      <text x="220" y="472" fill="#c2410c" font-size="40">58</text><text x="220" y="502" fill="#c2410c" font-size="14">v1 screener score</text>
+      <text x="360" y="488" fill="#55536b" font-size="40">→</text>
+      <rect x="400" y="430" width="200" height="96" rx="48" fill="#dcfce7"/>
+      <text x="500" y="472" fill="#166534" font-size="40">86</text><text x="500" y="502" fill="#166534" font-size="14">v2 screener score</text>
+    </g>
+  </svg>
+  <div class="vs"><div class="bad"><small>One pass</small>confident · unchecked · guessing</div><div class="x">→</div><div class="good"><small>Two passes</small>graded · revised · verified</div></div>
+  <div class="foot"><span>Search is cheap and parallel; judgment happens once, on the survivors</span><span>3</span></div>
+</section>
+
+<!-- ============ 4 · REAL MISSES ============ -->
+<section class="page">
+  <div class="b" style="width:260px;height:260px;right:-80px;top:-60px;background:radial-gradient(circle at 30% 30%,#ff9ab8,#ff5d8f)"></div>
+  <div class="b" style="width:180px;height:180px;left:-70px;bottom:120px;background:radial-gradient(circle at 30% 30%,#5eead4,#14b8a6);opacity:.35"></div>
+  <div class="kicker" style="color:var(--pink)">Real misses from a real search</div>
+  <h2>It looked perfect.<br><span style="color:var(--pink)">It was wrong.</span></h2>
+  <p class="lead" style="font-size:19px">Every one of these got past a first look. Each was caught, logged,
+    and turned into a rule, so the next sweep can't repeat it.</p>
+  <div class="miss">
+    <div><h4>JPMorganChase · 2027 SWE Program</h4>
+      <p><em class="t1">Looked like</em>a clean big-name Chicago full-time program.</p>
+      <p><em class="t2">Actually</em>the requirements said "be <i>pursuing</i> a Bachelor's": a student cohort.</p>
+      <p><em class="t3">Now</em>read the requirements body before trusting the card.</p></div>
+    <div><h4>Northern Trust · Associate AI Engineer</h4>
+      <p><em class="t1">Looked like</em>"0 days old" on a popular GitHub list.</p>
+      <p><em class="t2">Actually</em>not on Northern Trust's own Workday. The "age" was a scrape timestamp.</p>
+      <p><em class="t3">Now</em>a posting's age comes only from the employer's ATS.</p></div>
+    <div><h4>WarnerMedia · Jr. Associate SWE</h4>
+      <p><em class="t1">Looked like</em>the day's top lead, stamped four days ago.</p>
+      <p><em class="t2">Actually</em>a 2023 part-time student gig, long closed, re-dated by a scraper site.</p>
+      <p><em class="t3">Now</em>that site sits on a permanent source denylist.</p></div>
+    <div><h4>Applied Systems · req 7318</h4>
+      <p><em class="t1">Looked like</em>the best applyable lead of the day.</p>
+      <p><em class="t2">Actually</em>killed 10 days earlier for a 1-3 year gate. The model missed it in a huge markdown kill log.</p>
+      <p><em class="t3">Now</em>a SQL row: a killed job can't come back.</p></div>
+  </div>
+  <div class="vs"><div class="bad"><small>A note the model should remember</small>probabilistic · missed under load</div><div class="x">→</div><div class="good"><small>A row the database enforces</small>deterministic · every single time</div></div>
+  <img class="shot" src="img/killed.png" alt="Killed leads on the dashboard, each with its reason and scope" style="max-height:1.55in;object-fit:cover;object-position:0 16%">
+  <p style="font-size:13.5px;color:#b9b5d6;margin-top:-6px">On the dashboard: every kill keeps its reason and its scope (whole company or this req), and stays one click from undo.</p>
+  <div class="foot"><span>From the author's kill log, Aug 2026</span><span>4</span></div>
+</section>
+
+<!-- ============ 5 · FILTERS ============ -->
+<section class="page">
+  <div class="b" style="width:320px;height:320px;left:-120px;bottom:-60px;background:radial-gradient(circle at 30% 30%,#5eead4,#14b8a6)"></div>
+  <div class="b" style="width:160px;height:160px;right:-40px;top:300px;background:radial-gradient(circle at 30% 30%,#ffe58a,#ffd23f)"></div>
+  <div class="kicker" style="color:var(--teal)">Filters out the junk</div>
+  <h2>4 in 10 killed postings <i>looked</i> real.</h2>
+  <p class="lead">They were filled, expired, relisted by a mirror site, or outright scams. Each one would have
+    cost a tailored resume and an evening.</p>
+  <div class="vs"><div class="bad"><small>Job-board listings</small>recycled · stale · scam-prone</div><div class="x">→</div><div class="good"><small>Employer's own ATS</small>dated · live · verified</div></div>
+  <div style="display:grid;grid-template-columns:300px 1fr;gap:26px;align-items:center">
+    <div style="width:300px;height:300px;border-radius:50%;position:relative;
+      background:conic-gradient(#ff5d8f 0 30.8%, #ff9f43 30.8% 40.5%, #8b5cf6 40.5% 71.9%, #3b82f6 71.9% 78.8%, #14b8a6 78.8% 83.4%, #d8d6e4 83.4% 100%)">
+      <div style="position:absolute;inset:70px;border-radius:50%;background:#fffdf8;display:flex;flex-direction:column;align-items:center;justify-content:center">
+        <span style="font:900 44px sans-serif">624</span><span style="color:var(--dim);font-size:14px">logged kills</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:9px;font-size:17px">
+      <div><span class="pill" style="background:var(--pink)">31%</span> dead, expired or filled <small style="color:var(--faint)">(192)</small></div>
+      <div><span class="pill" style="background:var(--orange)">10%</span> scams, fakes, mirror sites <small style="color:var(--faint)">(61)</small></div>
+      <div><span class="pill" style="background:var(--violet)">31%</span> experience gate <small style="color:var(--faint)">(196)</small></div>
+      <div><span class="pill" style="background:var(--blue)">7%</span> ethics or pay floor <small style="color:var(--faint)">(43)</small></div>
+      <div><span class="pill" style="background:var(--teal)">5%</span> location <small style="color:var(--faint)">(29)</small></div>
+      <div><span class="pill" style="background:#a9a6bd">17%</span> other <small style="color:var(--faint)">(103)</small></div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+    <div class="bubble" style="background:var(--pink)"><b>Employer dates only</b><span>"Reposted 2 days ago" on a job board is not evidence.</span></div>
+    <div class="bubble" style="background:var(--teal)"><b>Ghosters fade out</b><span>2 unanswered applications = auto-yellow, computed in SQL.</span></div>
+  </div>
+  <div class="foot"><span>Counted from the author's real kill log, sorted by keyword</span><span>5</span></div>
+</section>
+
+<!-- ============ 5b · IT LEARNS ============ -->
+<section class="page">
+  <div class="b" style="width:300px;height:300px;right:-110px;top:-80px;background:radial-gradient(circle at 30% 30%,#ff9ab8,#ff5d8f)"></div>
+  <div class="b" style="width:200px;height:200px;left:-80px;bottom:60px;background:radial-gradient(circle at 30% 30%,#a78bfa,#8b5cf6)"></div>
+  <div class="kicker" style="color:var(--pink)">It learns your search</div>
+  <h2>Every miss makes the next sweep sharper.</h2>
+  <p class="lead" style="font-size:18px">Each mistake is logged with what was believed, what was true, and the new rule. The next sweep reads
+    those notes first: in-context learning from its own case history, much like few-shot examples. The model's weights never change. The notes do.</p>
+  <svg viewBox="0 0 720 300" width="100%">
+    <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#55536b"/></marker></defs>
+    <g font-weight="700" fill="#fff" text-anchor="middle">
+      <rect x="20" y="20" width="200" height="70" rx="35" fill="#3b82f6"/><text x="120" y="52" font-size="17">Sweep</text><text x="120" y="72" font-size="12" font-weight="400">queries · verify · rank</text>
+      <rect x="500" y="20" width="200" height="70" rx="35" fill="#ff9f43"/><text x="600" y="52" font-size="17">You react</text><text x="600" y="72" font-size="12" font-weight="400">apply · kill · "it's old, kill it"</text>
+      <rect x="500" y="170" width="200" height="70" rx="35" fill="#ff5d8f"/><text x="600" y="202" font-size="17">Notes grow</text><text x="600" y="222" font-size="12" font-weight="400">kill log · source karma · query ledger</text>
+      <rect x="20" y="170" width="200" height="70" rx="35" fill="#8b5cf6"/><text x="120" y="202" font-size="17">Read first, next run</text><text x="120" y="222" font-size="12" font-weight="400">past misses as worked examples</text>
+      <rect x="260" y="235" width="200" height="56" rx="18" fill="#1b1a2e"/><text x="360" y="259" font-size="14" fill="#ffd23f">Stable lessons graduate</text><text x="360" y="278" font-size="12" font-weight="400">→ SQL rules, 0 tokens</text>
+    </g>
+    <g stroke="#55536b" stroke-width="2.5" fill="none" marker-end="url(#a3)">
+      <path d="M222 55 H496"/><path d="M600 92 V166"/><path d="M498 205 H224"/><path d="M120 168 V94"/><path d="M560 242 Q520 262 464 263"/>
+    </g>
+    <text x="360" y="45" text-anchor="middle" font-size="12" fill="#55536b">leads</text>
+    <text x="360" y="198" text-anchor="middle" font-size="12" fill="#55536b">believed · true · new rule</text>
+  </svg>
+  <div class="lanes">
+    <div><b>📍 Locality</b>Unlocated queries came back from Greece, Israel and Bengaluru. Now every query names Chicago or remote US.</div>
+    <div><b>⭐ Source reliability</b>Karma per source. Greenhouse +20 and Handshake +18 are queried every run, LinkedIn search sits parked, and 15+ re-dating mirror sites are blocked.</div>
+    <div><b>🎯 Your taste</b>Search for rare tokens a real req contains (Claude Code, Godot, pgvector). Filter on the warm phrases every employer writes. Never rank trading firms top 3.</div>
+  </div>
+  <div class="qt">
+    <b>The query transform</b>
+    <div><span class="bad">junior data engineer Python SQL PostgreSQL ETL Chicago</span><span class="x">→</span><span class="good">job opening for an entry level data engineer writing Python ETL into PostgreSQL, Chicago</span></div>
+    <small>Anchor it (“job opening”) · locate it · one idea per clause · search for rare tokens, not warm phrases.
+    Keyword soup returns aggregators and resumes. A sentence that names the page lands on the employer's own board.
+    Proven shape: <i>business systems analyst entry level Chicago job opening</i> → two interview rounds and a take-home.</small>
+  </div>
+  <div class="vs"><div class="bad"><small>Notes forever</small>grow to 800 KB · contradict · drift</div><div class="x">→</div><div class="good"><small>Graduate to code</small>compact · enforced · zero tokens</div></div>
+  <p style="font-size:12.5px;color:var(--dim);margin:6px 0 0">The query ledger grew from 157 KB to 493 KB over 36 snapshots, and one resume fact split into three values across 200+ copies. That's why proven lessons move into SQL.</p>
+  <div class="foot"><span>Notes: kill log, boards karma, query-terms ledger, conflicts checklist</span><span>6</span></div>
+</section>
+
+<!-- ============ 6 · HAND-BUILT SQL ============ -->
+<section class="page">
+  <div class="b" style="width:280px;height:280px;right:-100px;top:-70px;background:radial-gradient(circle at 30% 30%,#a78bfa,#8b5cf6)"></div>
+  <div class="kicker" style="color:var(--violet)">Hand-crafted backend</div>
+  <h2>Rules live in code, not in a prompt the model might forget.</h2>
+  <div class="vs"><div class="bad"><small>Rules in a prompt</small>token-heavy · probabilistic · drifts over months</div><div class="x">→</div><div class="good"><small>Rules in SQL</small>deterministic · reliable · zero tokens</div></div>
+  <svg viewBox="0 0 720 300" width="100%">
+    <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#55536b"/></marker></defs>
+    <g font-size="12.5" font-family="Cascadia Mono, monospace">
+      <rect x="10" y="10" width="200" height="150" rx="14" fill="#fff" stroke="#8b5cf6" stroke-width="3"/>
+      <rect x="10" y="10" width="200" height="34" rx="14" fill="#8b5cf6"/><text x="110" y="32" text-anchor="middle" fill="#fff" font-weight="700" font-size="15">companies</text>
+      <text x="24" y="64">id, parent_id (AWS → 1)</text><text x="24" y="84">name</text><text x="24" y="104">domain  (home site only)</text><text x="24" y="124">tier    red | yellow</text><text x="24" y="144">killed_at, kill_reason</text>
+      <rect x="10" y="190" width="200" height="90" rx="14" fill="#fff" stroke="#ff5d8f" stroke-width="3"/>
+      <rect x="10" y="190" width="200" height="34" rx="14" fill="#ff5d8f"/><text x="110" y="212" text-anchor="middle" fill="#fff" font-weight="700" font-size="15">company_aliases</text>
+      <text x="24" y="244">'amazon.com services' → 1</text><text x="24" y="264">'amazon dev center' → 1</text>
+      <rect x="280" y="10" width="220" height="200" rx="14" fill="#fff" stroke="#3b82f6" stroke-width="3"/>
+      <rect x="280" y="10" width="220" height="34" rx="14" fill="#3b82f6"/><text x="390" y="32" text-anchor="middle" fill="#fff" font-weight="700" font-size="15">jobs</text>
+      <text x="294" y="64">company_id →</text><text x="294" y="84">url  UNIQUE (verified)</text><text x="294" y="104">jd, posted_at, fit</text><text x="294" y="124">applied_at, status</text><text x="294" y="144">killed_at  (this req only)</text><text x="294" y="164">source_url (hidden)</text>
+      <rect x="560" y="10" width="150" height="90" rx="14" fill="#fff" stroke="#ff9f43" stroke-width="3"/>
+      <rect x="560" y="10" width="150" height="34" rx="14" fill="#ff9f43"/><text x="635" y="32" text-anchor="middle" fill="#fff" font-weight="700" font-size="15">materials</text>
+      <text x="574" y="64">v1 → grade → v2</text><text x="574" y="84">+ citations, PDF</text>
+      <rect x="560" y="130" width="150" height="70" rx="14" fill="#fff" stroke="#14b8a6" stroke-width="3"/>
+      <rect x="560" y="130" width="150" height="34" rx="14" fill="#14b8a6"/><text x="635" y="152" text-anchor="middle" fill="#fff" font-weight="700" font-size="15">milestones</text>
+      <text x="574" y="186">fresh start dates</text>
+      <rect x="280" y="236" width="430" height="54" rx="27" fill="#1b1a2e"/>
+      <text x="495" y="260" text-anchor="middle" fill="#ffd23f" font-weight="700" font-size="14">VIEW blocked_companies</text>
+      <text x="495" y="279" text-anchor="middle" fill="#ece9ff">red + yellow under 90 days + auto-yellow ghosters</text>
+    </g>
+    <g stroke="#55536b" stroke-width="2.2" fill="none" marker-end="url(#a2)">
+      <path d="M110 188 V164"/><path d="M278 64 H214"/><path d="M502 54 H556"/><path d="M110 160 Q110 230 276 262"/><path d="M635 202 V232"/>
+    </g>
+  </svg>
+<pre><span class="c"># db.py · one door to the database. The website and the agent share it.
+# Headers hand-written by William; bodies drafted with AI, read line by line.</span>
+<span class="k">def</span> find_or_create_company(name: str, domain: str | None = None) -&gt; int:
+    <span class="s">"""Return the id of the one company this name means; create only if nothing matches."""</span>
+<span class="k">def</span> add_job(company, title, url, jd=None, posted_at=None, fit=None) -&gt; int | None:
+    <span class="s">"""Add a verified job. Return its id, or None if the url was already seen."""</span>
+<span class="k">def</span> sweep_context() -&gt; str:
+    <span class="s">"""Return blocked companies as text the sweep reads before searching."""</span></pre>
+  <div class="amz">Same Amazon req, found three ways: a LinkedIn alert, a GitHub list and amazon.jobs → <b>one row</b>.
+    <code>url</code> is the verified amazon.jobs link, so a repeat insert is refused; <code>source_url</code> remembers where the search found it.
+    Kill checks used to mean the model re-reading 835 KB of notes. Now they're one query.</div>
+  <div class="foot"><span>SQLite · Python stdlib · no server to run</span><span>7</span></div>
+</section>
+
+<!-- ============ 7 · MORE THAN JOBS ============ -->
+<section class="page">
+  <div class="b" style="width:300px;height:300px;left:-100px;top:-90px;background:radial-gradient(circle at 30% 30%,#ffe58a,#ffd23f)"></div>
+  <div class="b" style="width:240px;height:240px;right:-80px;bottom:120px;background:radial-gradient(circle at 30% 30%,#93c5fd,#3b82f6)"></div>
+  <div class="kicker" style="color:var(--orange)">It looks after the whole search</div>
+  <h2>Not just job links.</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px">
+    <div class="bubble" style="background:var(--orange);padding:24px"><b style="font-size:26px">📍 Finds in-person events</b>
+      <span style="font-size:17px">Ranked by who's in the room. It found <u>this fair</u>, with a leave-by time on the calendar.</span></div>
+    <div class="bubble" style="background:var(--blue);padding:24px"><b style="font-size:26px">✉ Watches your inbox</b>
+      <span style="font-size:17px">Rejections and interview invites update status on their own, read-only through the Gmail or Outlook connector. It never sends. (Our test user Alex gets a markdown file. And spam.)</span></div>
+    <div class="bubble" style="background:var(--green);padding:24px"><b style="font-size:26px">📚 Gaps → learning</b>
+      <span style="font-size:17px">Skills the screener wanted are never faked on the resume. They become a study list, weighted by how many real postings ask for them.</span></div>
+    <div class="bubble" style="background:var(--pink);padding:24px"><b style="font-size:26px">✍ Cover letters, in your voice</b>
+      <span style="font-size:17px">Type three rough phrases. It writes around them, tailored to the job, using only facts you've given it.</span></div>
+  </div>
+  <img class="shot" src="img/leads.png" alt="The dashboard" style="max-height:3.3in;object-fit:cover;object-position:top">
+  <div class="foot"><span>Local dashboard · checkboxes, points and streaks for the bad days</span><span>8</span></div>
+</section>
+
+<!-- ============ 8 · VS ============ -->
+<section class="page">
+  <div class="b" style="width:280px;height:280px;right:-90px;top:-70px;background:radial-gradient(circle at 30% 30%,#86efac,#2ec27e)"></div>
+  <div class="b" style="width:180px;height:180px;left:-60px;bottom:100px;background:radial-gradient(circle at 30% 30%,#ff9ab8,#ff5d8f)"></div>
+  <div class="kicker" style="color:var(--green)">How it compares</div>
+  <h2 style="font-size:36px">Everyone else counts applications.<br>This one checks what's true.</h2>
+  <table class="vt">
+    <tr><th></th><th>Auto-apply bots<br>(e.g. LazyApply)</th><th>Match scorers<br>(e.g. Jobscan)</th><th>Trackers<br>(e.g. Teal)</th><th>ChatGPT<br>scheduled tasks</th><th style="color:#166534">Job Hunter</th></tr>
+    <tr class="r"><td>Built to maximize</td><td class="opt">volume: up to 1,500 apps a day</td><td class="opt">keyword match %</td><td class="opt">organizing your list</td><td class="opt">whatever you prompt</td><td>fewer, stronger applications</td></tr>
+    <tr class="r"><td>Finds new roles on a schedule</td><td><span class="meh">then applies blind</span></td><td class="no">✕</td><td class="no">✕</td><td>✓</td><td>✓</td></tr>
+    <tr class="r"><td>Confirms the req is live on the employer's own ATS</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td><span class="meh">not by default</span></td><td>✓</td></tr>
+    <tr class="r"><td>Kills scams, re-dated mirrors, dead reqs</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td>✓ 624 logged</td></tr>
+    <tr class="r"><td>Remembers every kill and who ghosted you</td><td class="no">✕</td><td class="no">✕</td><td><span class="meh">by hand</span></td><td><span class="meh">fuzzy memory</span></td><td>✓ in SQL</td></tr>
+    <tr class="r"><td>You approve every application</td><td class="no">✕ auto-submits</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr class="r"><td>Plays the company's screener, then rewrites</td><td class="no">✕</td><td><span class="meh">score only</span></td><td><span class="meh">score only</span></td><td class="no">✕</td><td>✓ grade → v2</td></tr>
+    <tr class="r"><td>Every resume line checked against your real profile</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td>✓ code-checked</td></tr>
+    <tr class="r"><td>Learns your city, best sources, taste from its misses</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td>✓</td></tr>
+    <tr class="r"><td>In-person events, inbox status, learning plan</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td>✓</td></tr>
+    <tr class="r"><td>Where your records live</td><td class="opt">their servers</td><td class="opt">their cloud</td><td class="opt">their cloud</td><td class="opt">OpenAI's cloud</td><td>your SQLite file; prompts go to Anthropic</td></tr>
+  </table>
+  <p style="font-size:12.5px;color:var(--dim)">From each product's own site and docs, Dec 2026. Jobscan itself says its match rate is
+    "not a score assigned by the employer's ATS." Ours is a simulation too, so it never stands alone: it's followed by a rewrite and a code check of every citation.</p>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:14px"><p style="font:800 20px/1.25 'Segoe UI Variable Display',sans-serif">Open source, MIT.<br>Claude Code + Python.</p><div class="qr"><img src="../qr-repo.svg" alt="QR code to the GitHub repo"><span><b>Scan for the repo</b>github.com/reixyz22/<br>Claude-Co-work-Job-Hunter<br>Open source · MIT</span></div>
+  </div>
+  <div class="foot"><span>Rivals named as examples of a category, judged on their own published features</span><span>9</span></div>
+</section>
+
+</body>
+</html>

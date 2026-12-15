@@ -36,9 +36,9 @@ def find_root(explicit=None):
 
 
 ROOT = None  # resolved in main()
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+OUT = os.environ.get("JOBHUNT_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
-# --- freshness gate (2026-11-18): 14 days hard kill, internships exempt ---
+# --- freshness gate (William, 2026-11-18): 14 days hard kill, internships exempt ---
 MAX_AGE_DAYS = 14
 
 AGE_RE = re.compile(r"(\d+)\s*(day|days|d|week|weeks|w|hour|hours|h|month|months|mo)\b", re.I)
@@ -160,7 +160,7 @@ def ats_kind(url):
 
 
 def employer_of(title):
-    """'Acme — Associate SWE I (R001)' -> 'acme'. Used for detail matching,
+    """'AbbVie — Associate SWE I (R001)' -> 'abbvie'. Used for detail matching,
     dedupe and the deprioritised list."""
     t = re.split(r"\s+[—\-–|]\s+|\s*\(", title or "", 1)[0]
     t = re.sub(r"\b(inc|llc|ltd|corp|co|group|solutions|technologies|systems)\b\.?", "", t, flags=re.I)
@@ -371,21 +371,19 @@ def count_reds():
     return kills
 
 
-def _user_name():
-    here = os.path.dirname(os.path.abspath(__file__))
-    for name in ("config.json", "config.example.json"):
-        try:
-            return (json.load(open(os.path.join(here, name), encoding="utf-8")).get("user_name") or "").strip()
-        except Exception:
-            continue
-    return ""
+def _day_starts():
+    try:
+        import dayclock
+        return dayclock.day_starts_at()
+    except Exception:
+        return 6
 
 
 def main():
     global ROOT
     ROOT = find_root(os.environ.get("JOBHUNT_ROOT"))
     os.makedirs(OUT, exist_ok=True)
-    # 1pm email checks are briefs too (2026-11-19: "make sure this part is
+    # 1pm email checks are briefs too (William, 2026-11-19: "make sure this part is
     # plugged into the job center"). Order by date then slot, newest first, so the
     # two filename prefixes interleave correctly.
     def _order(p):
@@ -435,7 +433,7 @@ def main():
                 cur["ready"] = True
     leads = [by_key[k] for k in order]
 
-    # --- the JD itself (2026-11-19: "click to expand is supposed to show
+    # --- the JD itself (William, 2026-11-19: "click to expand is supposed to show
     # a JD, not your thoughts"). Found through the path the brief puts in the
     # Materials cell: an applications/<folder>/ (its jd.md) or a jds/<file>.md.
     jd_re = re.compile(r"((?:applications/[\w.\-]+/?)|(?:jds/[\w.\-]+\.md))")
@@ -455,8 +453,6 @@ def main():
 
     # --- deprioritised companies (config.json, hand-editable) ---
     cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
-    if not os.path.exists(cfg_path):  # config.json is personal + gitignored
-        cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.example.json")
     depri = []
     if os.path.exists(cfg_path):
         try:
@@ -497,7 +493,7 @@ def main():
             "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "today": today,
             "latest_brief": latest,
-            "user_name": _user_name(),
+            "day_starts_at": _day_starts(),
             "brief_count": len(briefs),
             "lead_count": len(leads),
             "ready_count": sum(1 for L in leads if L["ready"]),

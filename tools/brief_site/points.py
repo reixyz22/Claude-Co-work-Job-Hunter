@@ -31,15 +31,19 @@ DEFAULT_VALUES = {
     "note":      2,   # wrote something down for the next sweep
     "win":      10,   # logged something you did (ask bar / calendar) -- counts on its own day
     "event":    20,   # went to an IRL event
+    "project":  10,   # logged progress on a project (Projects tab) -- each entry counts
 }
 DAILY_TARGET = 25
 WEEKLY_TARGET = 120
 MONTHLY_TARGET = 450
 
 
+import dayclock
+
+
 def _d(ts):
     try:
-        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).date()
+        return date.fromisoformat(dayclock.logical_day(ts))
     except Exception:
         return None
 
@@ -58,12 +62,18 @@ def score_events(events, freebie_keys=(), values=None):
         if e.get("kind") == "win":
             # a win is dated by what the user says, not by when it was typed
             try:
-                d = date.fromisoformat(str(p.get("date"))[:10])
+                d = date.fromisoformat(dayclock.win_day(p.get("date"), e.get("ts")))
             except Exception:
                 d = _d(e.get("ts"))
             if d:
                 first_true.setdefault(("win", e["id"]), d)
                 meta[("win", e["id"])] = ("win", p.get("text", "")[:60])
+            continue
+        if e.get("kind") == "project":
+            d = _d(e.get("ts"))
+            if d:
+                first_true.setdefault(("project", e["id"]), d)
+                meta[("project", e["id"])] = ("project", p.get("text", "")[:60])
             continue
         if e.get("kind") == "note":
             # notes score each time; they are cheap and additive
@@ -96,7 +106,7 @@ def streak(per_day):
     still empty, so an untouched morning never shows a broken streak."""
     if not per_day:
         return 0
-    today = date.today()
+    today = date.fromisoformat(dayclock.today())
     cur = today if per_day.get(today) else today - timedelta(days=1)
     n = 0
     while per_day.get(cur):
@@ -107,7 +117,7 @@ def streak(per_day):
 
 def summary(events, freebie_keys=(), values=None):
     per_day, awarded = score_events(events, freebie_keys, values)
-    today = date.today()
+    today = date.fromisoformat(dayclock.today())
     week_start = today - timedelta(days=today.weekday())          # Monday
     month_start = today.replace(day=1)
 

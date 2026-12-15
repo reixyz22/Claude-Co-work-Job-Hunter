@@ -268,7 +268,7 @@ This file is a primary input for cover letters and resume tailoring. Do not inve
 - Repo: <link or "private">
 - What it does: <user's own words>
 - Tech stack: <list>
-- Metrics: <user-verified — e.g. "200 average concurrent viewers across many streams, $2,000+ in donations">
+- Metrics: <user-verified — e.g. "200 average unique viewers across many streams, $2,000+ in donations">
 - What was hard: <user's words>
 - Framing for cover letters: <one-line, user-approved>
 

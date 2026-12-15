@@ -22,7 +22,7 @@ A user cold-applied to a target studio via the standard apply form and got nothi
 
 ## The hallucinated metric
 
-A resume bullet originated as an AI overclaim — "1,000+ concurrent users" — that turned out to be impossible. Ground truth was 1,000+ cumulative unique users across the tool's lifetime, with about 200 average concurrent. The user had to walk it back across multiple already-submitted applications.
+A resume bullet originated as an AI overclaim — "1,000+ unique viewers (about 200 average concurrent)" — that turned out to be impossible. Ground truth was 1,000+ cumulative unique users across the tool's lifetime, with about 200 average concurrent. The user had to walk it back across multiple already-submitted applications.
 
 **Rule:** AI inflates numbers by default. Baseline truth lives in `profile-resume.md` and `profile-projects.md`, captured during setup from things the user actually said. Resume tailoring is allowed to surface different bullets, never to invent metrics. If the user can't immediately verify a number you wrote, you made it up.
 

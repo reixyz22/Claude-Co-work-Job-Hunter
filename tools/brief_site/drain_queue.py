@@ -144,7 +144,7 @@ def main():
         return
 
     applied_path = os.path.join(a.root, "applied.md")
-    applies, tasks, notes, cal = [], [], [], []
+    applies, tasks, notes, cal, projs = [], [], [], [], []
     kills, unkilled = [], set()
     builds, unbuilt = [], set()
     # Walk backwards first so a kill the user undid before the sweep ran is
@@ -155,6 +155,13 @@ def main():
             unkilled.add((e.get("payload") or {}).get("key"))
         if e["kind"] == "unbuild":
             unbuilt.add((e.get("payload") or {}).get("key"))
+    # A checkbox ticked then unticked before the drain is a mis-click, not an
+    # application (Northern Trust R163079, 2026-11-19). Only the LAST check
+    # event per key counts; earlier ticks of the same key are ignored.
+    last_check = {}
+    for e in pending:
+        if e["kind"] == "check":
+            last_check[(e.get("payload") or {}).get("key")] = e.get("id")
     for e in pending:
         p = e.get("payload") or {}
         if e["kind"] == "kill" and p.get("key") not in unkilled:
@@ -163,11 +170,14 @@ def main():
             # already built instantly on the PC by builder.py -> nothing for the sweep to do
             if (builder_status(p.get("key")) or {}).get("state") != "done":
                 builds.append((e, p))
+        if e["kind"] == "project":
+            projs.append((e, p))
         if e["kind"] == "note":
             notes.append((e, p))
         elif e["kind"] in ("pin", "unpin", "win"):
             cal.append((e, p))
-        elif e["kind"] == "check" and p.get("checked"):
+        elif (e["kind"] == "check" and p.get("checked")
+              and last_check.get(p.get("key")) == e.get("id")):
             (applies if p.get("kind") == "applied" else tasks).append((e, p))
 
     print(f"=== {len(pending)} pending event(s) ===")
@@ -194,7 +204,12 @@ def main():
         n = next_applied_number(applied_path)
         lines = []
         for e, p in applies:
-            when = (e["ts"] or "")[:10] or date.today().isoformat()
+            # the user's working day (brief to brief, local time), not the UTC date
+            try:
+                import dayclock
+                when = dayclock.logical_day(e["ts"])
+            except Exception:
+                when = (e["ts"] or "")[:10] or date.today().isoformat()
             lines.append(
                 f"{n}. {p.get('label','(unnamed)')} | Applied {when} "
                 f"(ticked on the dashboard; drained {date.today().isoformat()}) "
@@ -219,14 +234,21 @@ def main():
 
     if builds:
         # The sweep reads dashboard-inbox.md at STEP 0.5; a BUILD MATERIALS line is
-        # an instruction from the user to build that lead's folder this run.
+        # an instruction from William to build that lead's folder this run.
         with open(inbox, "a", encoding="utf-8") as f:
             f.write(f"\n## Materials requested {datetime.now().isoformat(timespec='seconds')}\n")
             for e, p in builds:
                 f.write(f"- BUILD MATERIALS: {p.get('title') or p.get('employer')} | {p.get('url','')} "
                         f"(requested {e['ts'][:16]} on the dashboard)"
-                        f"{' -- USER SAYS: ' + p['note'] if p.get('note') else ''}\n")
+                        f"{' -- WILLIAM SAYS: ' + p['note'] if p.get('note') else ''}\n")
         print(f"appended {len(builds)} materials request(s) to dashboard-inbox.md")
+
+    if projs:
+        with open(inbox, "a", encoding="utf-8") as f:
+            f.write(f"\n## Project log {datetime.now().isoformat(timespec='seconds')}\n")
+            for e, p in projs:
+                f.write(f"- PROJECT [{p.get('title') or p.get('project')}] {e['ts'][:16]}: {p.get('text')}\n")
+        print(f"appended {len(projs)} project log entr(ies) to dashboard-inbox.md")
 
     if tasks or notes or cal:
         with open(inbox, "a", encoding="utf-8") as f:

@@ -1,7 +1,7 @@
 {
   "name": "daily-job-hunter",
-  "version": "0.3.4",
-  "description": "Autonomous job-hunt pipeline. Up to three scheduled passes a day: overnight research, a verified morning brief, and a midday inbox pass. Direct ATS polling, karma-tiered source learning, ghost-tier dead-listing tracking, and personalized resume + outreach drafts ready when you wake up.",
+  "version": "0.4.0",
+  "description": "The job-hunt agent that checks its own work. A daily sweep finds fresh roles on employers' own ATS boards; a SQLite backend handles dedupe, kills and ghosting with zero tokens; resumes go v1 -> simulated company ATS grader -> v2, with every line's citations verified by code.",
   "author": {
     "name": "William Reixyz Pitts",
     "url": "https://github.com/reixyz22"
@@ -15,7 +15,9 @@
     "scheduled-tasks",
     "resume",
     "ats",
-    "python"
+    "python",
+    "sqlite",
+    "citations"
   ],
   "license": "MIT"
 }

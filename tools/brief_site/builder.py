@@ -1,7 +1,7 @@
 """
-Instant materials builds from the dashboard. If the user is in the headspace to
-click "Build materials", they likely mean to apply right then, not after the next
-scheduled sweep.
+Instant materials builds from the dashboard (William, 2026-11-19: "if i'm in the
+headspace to click build mats that likely means i had intention to apply right
+then").
 
 When the Claude Code CLI (`claude`) is on PATH, a Build-materials click starts an
 unattended `claude -p` run in the workspace. Claude Code auto-loads the
@@ -27,19 +27,20 @@ TOOLS = ",".join([
     "Bash(curl:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(cp:*)", "Bash(cd:*)",
 ])
 
-PROMPT = """You are running UNATTENDED, started by the user's job-hunt dashboard because
-they clicked "Build materials" on a lead and intend to apply right away. Nobody can
+PROMPT = """You are running UNATTENDED, started by William's job-hunt dashboard because he
+clicked "Build materials" on a lead and intends to apply right away. Nobody can
 answer questions; make reasonable choices and state them in apply-notes.md.
 
 LEAD: {title}
 LINK: {url}
-USER'S NOTE: {note}
+WILLIAM'S NOTE: {note}
 TODAY: {today}
 
-The workspace CLAUDE.md is loaded; its rules are binding (no fabricated experience,
-never name a weakness in anything the employer reads, reuse only the user's
-approved resume sources and canonical blocks, one page). Also follow the
-materials steps in the plugin's skills/nightly/SKILL.md.
+The workspace CLAUDE.md is loaded; its rules are binding (no fabrication, never
+name a weakness in external materials, Chi-AWE block copied verbatim from
+resume-master/chi-awe-canonical.tex, one page, F-shape keywords, no em dashes in
+anything he sends, plunder only known-good sources). Also follow the materials
+steps in daily-job-hunter-plugin/skills/nightly/SKILL.md.
 
 Do this:
 1. Kill check: if the company/role is in applied.md (already applied) or is RED or
@@ -48,22 +49,22 @@ Do this:
    verbatim to applications/<slug>-{today}/jd.md with a header (capture date,
    URL, comp, location, employer posting date). If the employer page cannot be
    reached, use the link above and say so in the header.
-3. Build applications/<slug>-{today}/<Name>_<Role>_Resume.tex from the user's
-   master resume and canonical blocks named in CLAUDE.md, tailored to this JD.
-   Compile it (pdflatex, or typst for a .typ template) in that folder. It must be
-   exactly 1 page: check the page count, then Read the PDF and look at it for
-   header clipping and lines holding one or two dangling words. Fix and
+3. Build applications/<slug>-{today}/William_Pitts_<Role>_Resume.tex from
+   resume-master/resume.tex + resume-master/resume.cls + the canonical Chi-AWE
+   block, tailored to this JD. Compile with pdflatex in that folder. It must be
+   exactly 1 page: read the .log for the page count, then Read the PDF and look
+   at it for header clipping and lines holding one or two dangling words. Fix and
    recompile until clean.
 4. Write apply-notes.md: apply link, provenance, requirements quoted verbatim vs
-   the user's evidence, gaps (internal only), and a draft for any required
-   free-text question on the application form. No cover letter unless the form
-   requires one, and then only an outline.
+   his evidence, gaps (internal only), and a draft for any required free-text
+   question on the application form. No cover letter unless the form requires
+   one, and then only an outline.
 5. Write brief-{today}-{hour}-build.md in the workspace root containing exactly:
    a heading, then "## Links and materials status" followed IMMEDIATELY by the
    table header "| # | Lead | Comp | Location | Apply link | Age | Verified | Materials |",
    one row for this lead with Materials = "READY - `applications/<slug>-{today}/`",
    then a short paragraph about the lead.
-6. Run the dashboard rebuild: python "{build_site}"
+6. Run: python daily-job-hunter-plugin/tools/brief_site/build_site.py
 7. Finish by printing one line: BUILT applications/<slug>-{today}/  (or SKIPPED: reason)
 
 Only write inside applications/, jds/ and that one brief file. Never submit or
@@ -143,8 +144,7 @@ def _run(key, req, root, cfg, exe):
                            url=req.get("url") or "(none given)",
                            note=req.get("note") or "(none)",
                            today=now.strftime("%Y-%m-%d"),
-                           hour=now.strftime("%I%p").lstrip("0").lower(),
-                           build_site=os.path.join(HERE, "build_site.py"))
+                           hour=now.strftime("%I%p").lstrip("0").lower())
     log = os.path.join(BUILDS, _safe(key) + ".log")
     cmd = [exe, "-p", "--permission-mode", "acceptEdits", "--allowedTools", TOOLS]
     if cfg.get("build_cli_model"):

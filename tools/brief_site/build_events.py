@@ -15,13 +15,13 @@ events.md conventions this understands (see skills/event-finder/SKILL.md):
   ### Ranked / One-liners / New ...  -> surfaced events, one per line
   ### Killed ...                     -> | Event | Reason | table
   STATUS | <title> | YYYY-MM-DD | WENT|GOING|SKIPPED|MISSED | <note>
-                                     -> the user's outcome for an event
+                                     -> William's outcome for an event
 """
 import json, os, re, sys, glob, hashlib
 from datetime import date, datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "data")
+OUT = os.environ.get("JOBHUNT_DATA") or os.path.join(HERE, "data")
 
 MONTHS = {m: i + 1 for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"])}
@@ -182,7 +182,7 @@ def parse_line(line, run_date, section):
     if cm:
         catch = cm.group(1).strip()
     url = ""
-    um = URL_RE.search(raw)
+    um = URL_RE.search(raw) or re.search(r"(https?://[^\s|)\]]+)", raw)   # known event sites first, then any link
     if um:
         url = um.group(1)
         if not url.startswith("http"):
@@ -223,8 +223,8 @@ FILL = ("start", "start24", "leave_by", "end", "venue", "cost", "tier", "catch",
 
 
 def merge_same_day(evs):
-    """Runs re-log the same event under slightly different names ("Data Night:
-    Jane Doe (Acme)" vs "Data Night (Jane Doe)"). Collapse
+    """Runs re-log the same event under slightly different names ("Chicago Data
+    Night: Royal Hansen (Google)" vs "Chicago Data Night (Royal Hansen)"). Collapse
     them: the most recently logged version wins, gaps are filled from the others,
     and the longest description is kept."""
     groups = []

@@ -15,7 +15,8 @@ const S = { leads:[], briefs:[], raw:{}, stats:{}, checks:{}, study:{}, platform
 /* ---------- dates: everything is the user's LOCAL day ---------- */
 const pad = n => String(n).padStart(2,"0");
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const todayISO = () => iso(new Date());
+// The user's day runs brief to brief: before day_starts_at (default 6am) it is still yesterday.
+const todayISO = () => iso(new Date(Date.now() - (((S.stats||{}).day_starts_at ?? 6) * 36e5)));
 const parseISO = s => { const [y,m,d]=String(s).split("-").map(Number); return new Date(y,(m||1)-1,d||1); };
 const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -192,7 +193,7 @@ async function sendBuild(L, on, note){
   S.buildreqs = res.buildreqs; S.pending = res.pending;
   if(res.status) S.buildstatus = res.status;
   const building = on && ((S.buildstatus||{})[buildKey(L)]||{}).state==="building";
-  toast(on ? (building ? `<b>⏳</b> ${esc(L.title||"Lead")}: building now with Claude Code`
+  toast(on ? (building ? `<b>⏳</b> ${esc(L.title||"Lead")}: ${(S.stats||{}).db ? "v1 draft → simulated ATS grade → v2" : "building now with Claude Code"}`
                        : `<b>🛠</b> ${esc(L.title||"Lead")}: materials requested · built on the next sweep`)
            : "<b>↩</b> Materials request cancelled");
   paintTabs(); paint();
@@ -201,6 +202,15 @@ function buildBtn(L){
   if(L.ready) return null;
   const on = isBuildReq(L);
   const st = (S.buildstatus||{})[buildKey(L)] || {};
+  if(on && st.state==="building" && st.stage){
+    const steps = [["v1","v1 draft"],["grading","ATS grade"],["v2","v2 fix"]];
+    const at = steps.findIndex(x=>x[0]===st.stage);
+    const b = el("button","bbtn on busy pipe", steps.map((x,i)=>
+      `<span class="${i<at?"did":i===at?"now":""}">${i<at?"✓":i===at?"⏳":"·"} ${x[1]}</span>`).join(" → "));
+    b.title = st.label || "Building";
+    b.onclick = e => e.stopPropagation();
+    return b;
+  }
   if(on && st.state==="building"){
     const b = el("button","bbtn on busy","⏳ Building now… (5–10 min)");
     b.title = "Claude Code is building this on your PC. The card flips to 'materials ready' when it lands.";
@@ -219,7 +229,10 @@ function buildBtn(L){
   }
   const b = el("button","bbtn"+(on?" on":""), esc(label));
   b.title = tip;
-  b.onclick = e => { e.stopPropagation(); on ? sendBuild(L, false) : openBuild(L, b); };
+  b.onclick = e => { e.stopPropagation();
+    if((S.stats||{}).db){ if(st.state!=="building") sendBuild(L, true, ""); return; }
+    on ? sendBuild(L, false) : openBuild(L, b); };
+  if((S.stats||{}).db && st.state==="failed") b.textContent = "⚠ Build failed · " + (st.result||"").slice(0,70) + " · retry";
   return b;
 }
 // While anything is building, check every 15s; when one finishes, reload leads
@@ -230,10 +243,13 @@ async function pollBuilds(){
   S.buildreqs = r.buildreqs||{}; S.buildstatus = r.status||{}; S.buildInstant = !!r.instant;
   const now = Object.values(S.buildstatus).filter(s=>s.state==="building").length;
   if(before && now < before){ S.leads = (await get("leads")) || S.leads;
-    toast("<b>✓</b> Materials build finished"); }
+    toast("<b>✓</b> Materials ready: v1 → graded → v2. Click Preview."); }
   if(before || now) paint();
 }
-setInterval(()=>{ if(Object.values(S.buildstatus||{}).some(s=>s.state==="building")) pollBuilds(); }, 15000);
+(function tick(){   // fast while a SQLite-mode build is running, slow otherwise
+  const busy=Object.values(S.buildstatus||{}).some(s=>s.state==="building");
+  (busy ? pollBuilds() : Promise.resolve()).finally(()=>setTimeout(tick, (S.stats||{}).db ? 1500 : 15000));
+})();
 // Optional comment with the request ("lead with the Go gap", "skip the cover
 // letter", ...). Enter or the button sends; empty is fine.
 function openBuild(L, btn){
@@ -244,7 +260,7 @@ function openBuild(L, btn){
   pick.appendChild(el("div","kphead","Build materials for this lead · anything the sweep should know? (optional)"));
   const row = el("div","krow");
   const inp = el("input","kinput"); inp.type="text";
-  inp.placeholder = "e.g. lead with the automation project, they asked for a project link";
+  inp.placeholder = "e.g. lean on the internship ETL work, they asked for a project link";
   const go = el("button","kgo","Request");
   const send = () => { pick.remove(); sendBuild(L, true, inp.value.trim()); };
   go.onclick = send;
@@ -338,12 +354,20 @@ function leadCard(L){
       `expired · ${L.age_days}d`));
   if(L.internship) sub.appendChild(el("span","tag","internship · age exempt"));
   if(L.closes) sub.appendChild(el("span","tag",`closes ${esc(L.closes)}`));
+  if(L.fit!=null) sub.appendChild(el("span","tag fit"+(L.fit>=80?" hi":""),`fit ${L.fit}`));
+  if(L.status==="screener") sub.appendChild(el("span","tag ready","screener"));
   if(L.ready) sub.appendChild(el("span","tag ready","materials ready"));
   if(L.brief_date) sub.appendChild(el("span",null,esc(L.brief_date)));
   sub.appendChild(el("span",null, `<span style="color:var(--fg-faint)">· click to expand${L.jd?" · JD":""}</span>`));
   meta.appendChild(sub);
   row.appendChild(meta);
 
+  if(L.ready && L.id){
+    const pv=el("button","pvbtn","Preview");
+    pv.title="Resume v1 → simulated ATS grade → v2, with JD and profile citations";
+    pv.onclick=e=>{e.stopPropagation(); openPreview(L.id);};
+    row.appendChild(pv);
+  }
   if(L.url){
     const a=el("a","apply"+(L.url_guess?" guess":""));
     a.href=L.url; a.target="_blank"; a.rel="noopener";
@@ -362,7 +386,7 @@ function leadCard(L){
     body += `<blockquote><strong>Deprioritized.</strong> ${mdi(L.depri_reason)}</blockquote>`;
   if(L.url_guess)
     body += `<blockquote><strong>Best-guess link.</strong> The brief had no exact apply URL for this one, so the button runs a scoped careers search instead. Verify before trusting it.</blockquote>`;
-  // JD first: the posting is what the user reads; the sweep's analysis
+  // JD first (William's call): the posting is what he reads; the sweep's analysis
   // is a separate section under it.
   let jd = `<h4 class="xsec">Job description</h4>`;
   jd += L.jd ? `<div class="jdbody">${md(L.jd)}</div>`
@@ -382,7 +406,9 @@ function leadCard(L){
     const note = el("div","killnote");
     note.innerHTML = `<span class="tag k-${K.tier}">${TIER_LABEL[K.tier]}</span> `
       + (K.reason ? esc(K.reason)+" · " : "")
-      + `<span style="color:var(--fg-faint)">queued for ghost.md</span> · `;
+      + `<span style="color:var(--fg-faint)">${(S.stats||{}).db
+          ? (K.scope==="company" ? "whole company, saved to the database" : "this req only, saved to the database")
+          : "queued for ghost.md"}</span> · `;
     const un = el("a","undo","Put back");
     un.href="#"; un.onclick = async e => { e.preventDefault(); e.stopPropagation();
       const r = await post("unkill",{key:killKey(L)});
@@ -424,9 +450,8 @@ const TABS = [
   {id:"events",   label:"Events"},
   {id:"leads",    label:"Leads"},
   {id:"log",      label:"Log"},
+  {id:"projects", label:"Projects"},
   {id:"study",    label:"Study"},
-  {id:"ai",       label:"AI Work"},
-  {id:"briefs",   label:"Briefs"},
   {id:"notes",    label:"Notes"},
 ];
 function go(tab){ S.tab=tab; try{localStorage.setItem("jh.tab",tab);}catch(e){} paintTabs(); paint(); }
@@ -491,8 +516,8 @@ function viewTodayMain(v){
     seenCo.add(c); picks.push(L);
   };
   /* Deprioritised companies are excluded from the first three passes entirely.
-     Freshness normally wins, but "Acme posted something an hour ago" is not a
-     reason to put Acme back at the top when several of their reqs have already
+     Freshness normally wins, but "AbbVie posted something an hour ago" is not a
+     reason to put AbbVie back at the top when several of their reqs have already
      gone unanswered. They only appear once nothing else can fill the slot. */
   const live = recent.filter(L=>!L.deprioritized);
   live.filter(L=>isHot(L.age)).forEach(push);     // freshest first
@@ -505,7 +530,7 @@ function viewTodayMain(v){
                    + (stepsDone>0?1:0);
 
   const h=el("div","hero");
-  h.appendChild(el("h1",null,`${greet}${S.stats.user_name ? ", "+esc(S.stats.user_name) : ""}.`));
+  h.appendChild(el("h1",null,`${greet}${S.who?", "+esc(S.who):""}.`));
   const restN = open.length - picks.length;
   h.appendChild(el("p",null, picks.length
     ? `${picks.length} thing${picks.length===1?"":"s"} worth doing today. Tick as you go — nothing has to happen all at once.`
@@ -619,7 +644,131 @@ function viewTodayMain(v){
   }
 }
 
+function demoBar(v){
+  if(!(S.stats||{}).demo) return;
+  const d=el("div","demobar",`<b>Demo data.</b> Every employer here is fictional; the candidate is real. `
+    + `Live from SQLite: <code>db/demo.db</code>. `);
+  const r=el("button","kgo","Reset demo");
+  r.onclick=async()=>{ r.disabled=true; const x=await post("demo/reset",{});
+    if(x&&x.ok){ toast("<b>↺</b> Demo reset"); await reloadDb(); } else toast("<b>!</b> reset failed"); r.disabled=false; };
+  d.appendChild(r); v.appendChild(d);
+}
+async function reloadDb(){
+  const [leads,lk,ck,br,st]=await Promise.all(["leads","leadkills","checks","buildreqs","stats"].map(get));
+  S.leads=leads||[]; S.leadkills=(lk||{}).leadkills||{}; S.checks=(ck||{}).checks||{};
+  S.buildreqs=(br||{}).buildreqs||{}; S.buildstatus=(br||{}).status||{}; S.stats=st||S.stats;
+  paintTabs(); paint();
+}
+
+/* ---------- materials preview: resume | JD | profile, citations in tandem ---------- */
+function hl(text, quotes, active){
+  // quotes: [{q, cls}] -> marks every quote found in text; whitespace-tolerant
+  const raw=String(text||""), marks=[];
+  quotes.forEach(({q,cls})=>{
+    if(!q) return;
+    const re=new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+"),"i");
+    const m=re.exec(raw); if(m) marks.push([m.index, m.index+m[0].length, cls + (q===active?" on":"")]);
+  });
+  // the active citation wins any overlap, then longer quotes beat shorter ones
+  marks.sort((x,y)=>(y[2].endsWith(" on")-x[2].endsWith(" on")) || ((y[1]-y[0])-(x[1]-x[0])));
+  const keep=[]; marks.forEach(m=>{ if(!keep.some(k=>m[0]<k[1] && k[0]<m[1])) keep.push(m); });
+  keep.sort((a,b)=>a[0]-b[0]);
+  let out="", i=0;
+  keep.forEach(([a,b,c])=>{ out+=esc(raw.slice(i,a))+`<mark class="${c}">${esc(raw.slice(a,b))}</mark>`; i=b; });
+  return out+esc(raw.slice(i));
+}
+async function openPreview(jid, startView, startLine){
+  let d=await get("materials/"+jid);
+  if(!d||!d.materials||!d.materials.body){ toast("<b>!</b> No materials yet"); return; }
+  const J=d.job, jd=(J.jd||"").replace(/\*\*/g,""), prof=d.profile||"";
+  let B=d.materials.body, view=startView||"doc", active=startLine||null, pdfBust=Date.now(), tried=false;
+  const ov=el("div","pv"); ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
+  const box=el("div","pvbox"); ov.appendChild(box);
+  document.addEventListener("keydown", function k(e){ if(e.key==="Escape"){ ov.remove(); document.removeEventListener("keydown",k);} });
+  const VIEWS=[["doc","Document"],["cite","v2 + citations"],["grade","v1 + grader notes"],["cover","Cover letter"]];
+
+  function lineCard(x, notes){
+    const ns=notes[x.id]||[];
+    const cls=["pvl", x.id+""===active?"on":"", !x.profile_ok?"unbacked":"", x.changed?"changed":"",
+               ns.some(n=>n.severity==="red")?"red":ns.length?"yellow":""].join(" ");
+    return `<div class="${cls}" data-id="${esc(x.id)}">${x.role?`<div class="pvrole">${esc(x.role)}</div>`:""}
+      <div class="pvtxt">${hl(x.text, ns.map(n=>({q:n.quote, cls:n.severity})))}</div>
+      <div class="pvcite"><span class="${x.jd_ok?"ok":"no"}">JD ${x.jd_ok?"✓":"✗"}</span>
+      <span class="${x.profile_ok?"ok":"no"}">profile ${x.profile_ok?"✓":"✗ unbacked"}</span>
+      ${x.changed?`<span class="chg">changed: ${esc(x.why||"")}</span>`:""}</div>
+      ${ns.map(n=>`<div class="pvnote ${n.severity}">✎ ${esc(n.fix)}</div>`).join("")}</div>`;
+  }
+  function gaps(){
+    const m1=(B.grade_v1||{}).missing||[], m2=(B.grade_v2||{}).missing||[];
+    const all=[...new Set([...m1,...m2])];
+    if(!all.length) return "";
+    return `<div class="pvgaps"><h4>Gaps → learning list</h4>
+      <p>Keywords the screener wanted. Never claimed on the resume; study these if this one lands a screen.</p>
+      ${all.map(g=>`<div class="gap${m2.includes(g)?" open":""}"><span>${m2.includes(g)?"○":"✓"}</span>${esc(g)}
+        <small>${m2.includes(g)?"still missing in v2":"answered in v2 from real evidence"}</small></div>`).join("")}</div>`;
+  }
+  function draw(){
+    const ver = view==="grade" ? "v1" : "v2";
+    const lines=(B[ver]||{}).lines||[], G=B["grade_"+ver]||{}, notes={};
+    (G.notes||[]).forEach(n=>{ (notes[n.line]=notes[n.line]||[]).push(n); });
+    const g1=(B.grade_v1||{}).score, g2=(B.grade_v2||{}).score;
+    const unbacked=((B.v1||{}).lines||[]).filter(x=>!x.profile_ok).length;
+    let h=`<div class="pvhead"><div><div class="pvt">${esc(J.company)} — ${esc(J.title)}</div>
+      <div class="pvs">${esc(G.screener||(B.grade_v2||{}).screener||"simulated ATS")} · engine: ${esc(B.engine||"?")}${B.seconds?` · ${B.seconds}s`:""}
+      ${B.pdf?` · PDF: ${esc(B.pdf.engine)}, ${B.pdf.pages} page${B.pdf.pages===1?"":"s"}`:""}</div></div>
+      <div class="pvscore"><span class="sc ${g1<70?"bad":""}">v1 ${g1??"?"}</span><span class="arr">→</span><span class="sc good">v2 ${g2??"?"}</span></div>
+      <div class="pvtog">${VIEWS.map(([k,l])=>`<button data-v="${k}" aria-pressed="${view===k}">${l}</button>`).join("")}</div>
+      <button class="pvx" title="Close (Esc)">✕</button></div>`;
+    if(view==="grade" && unbacked) h+=`<div class="pvmiss bad">⚠ ${unbacked} ${unbacked>1?"lines cite":"line cites"} a profile fact that isn't in your profile. Code caught it, not the model: likely invented. Gone in v2.</div>`;
+    if(view==="doc"){
+      const pdf = B.pdf ? `<iframe class="pvpdf" src="/api/pdf/${J.id}?t=${pdfBust}#pagemode=none&navpanes=0&toolbar=0&view=FitH"></iframe>`
+        : `<div class="pvnopdf">${B.pdf_error?`<b>PDF not rendered.</b> ${esc(B.pdf_error)}`:"Typesetting…"}</div>`;
+      h+=`<div class="pvdocgrid"><div class="pvpdfwrap">${pdf}</div><aside>${gaps()}
+        <div class="pvgaps"><h4>Every line is cited</h4>${(B.v2.lines||[]).map(x=>
+          `<div class="gap ${x.jd_ok&&x.profile_ok?"":"open"}"><span>${x.jd_ok&&x.profile_ok?"✓":"✗"}</span>${esc(x.text.slice(0,70))}${x.text.length>70?"…":""}</div>`).join("")}
+        <p>Click <b>v2 + citations</b> to see each line next to the JD sentence and the profile fact behind it.</p></div></aside></div>`;
+    } else if(view==="cover"){
+      const C=B.cover_letter;
+      h+=`<div class="pvcover"><div class="pvseed"><h4>Seed it in your words</h4>
+        <p>A few rough phrases. The letter is built around them, tailored to this JD, from facts in your profile only.</p>
+        <input class="kinput" placeholder="why this company, e.g. 'their tools are what my plugin does'" value="${esc((C&&C.seeds||[])[0]||"")}">
+        <input class="kinput" placeholder="a story to tell, e.g. 'grader caught my own invented line'" value="${esc((C&&C.seeds||[])[1]||"")}">
+        <input class="kinput" placeholder="tone or anything else, e.g. 'short, a bit funny'" value="${esc((C&&C.seeds||[])[2]||"")}">
+        <button class="kgo">${C?"Rewrite":"Write it"}</button><div class="pvcstat"></div></div>
+        <div class="pvletter">${C?esc(C.text):`<span class="faint">No letter yet.</span>`}</div></div>`;
+    } else {
+      h+=`<div class="pvcols"><section><h4>Resume ${ver}${view==="grade"?" with the screener's notes":""}</h4>`;
+      let sec="";
+      lines.forEach(x=>{ if(x.section!==sec){ sec=x.section; h+=`<div class="pvsec">${esc(sec)}</div>`; } h+=lineCard(x, notes); });
+      const cur=lines.find(x=>x.id+""===active);
+      h+=`${view==="grade"?gaps():""}</section><section><h4>Job description <small>${cur?"cited line highlighted":"click a resume line"}</small></h4>
+          <div class="pvdoc">${hl(jd, lines.map(x=>({q:x.jd,cls:"cite"})), cur&&cur.jd)}</div></section>
+          <section><h4>Your profile <small>source of truth</small></h4><div class="pvdoc">${hl(prof, lines.map(x=>({q:x.profile,cls:"cite"})), cur&&cur.profile)}</div></section></div>`;
+    }
+    box.innerHTML=h;
+    box.querySelector(".pvx").onclick=()=>ov.remove();
+    box.querySelectorAll(".pvtog button").forEach(b=>b.onclick=()=>{ view=b.dataset.v; active=null; draw(); });
+    box.querySelectorAll(".pvl").forEach(n=>n.onclick=()=>{ active=n.dataset.id; draw();
+      box.querySelectorAll("mark.on").forEach(m=>m.scrollIntoView({block:"center",behavior:"smooth"})); });
+    const go=box.querySelector(".pvseed .kgo");
+    if(go) go.onclick=async()=>{
+      const seeds=[...box.querySelectorAll(".pvseed input")].map(i=>i.value.trim()).filter(Boolean);
+      if(!seeds.length){ box.querySelector(".pvcstat").textContent="Give it at least one phrase."; return; }
+      go.disabled=true; box.querySelector(".pvcstat").textContent="Writing… (about 30 seconds)";
+      const r=await post("coverletter",{id:J.id, seeds});
+      if(r&&r.ok){ B.cover_letter=r.cover_letter; draw(); }
+      else { go.disabled=false; box.querySelector(".pvcstat").textContent=(r&&r.error)||"failed"; }
+    };
+    if(view==="doc" && !B.pdf && !tried){   // once per open: picks up a renderer installed since
+      tried=true; B.pdf_error=null;
+      post("render",{id:J.id}).then(r=>{ if(r&&r.ok) B.pdf=r.pdf; else B.pdf_error=(r&&r.error)||"render failed"; pdfBust=Date.now(); draw(); });
+    }
+  }
+  draw(); document.body.appendChild(ov);
+}
+
 function viewLeads(v){
+  demoBar(v);
   const f=el("div","filters");
   const nKilled = S.leads.filter(isKilled).length;
   [["open","Live"],["ready","Materials ready"],["fresh","Fresh"],["all","All"],
@@ -698,7 +847,8 @@ function viewStudy(v){
     v.appendChild(c);
   });
 
-  /* grad school */
+  /* grad school (only when the workspace has written one) */
+  if(st.grad_school){
   v.appendChild(el("h2","sec","Grad school — open question"));
   const gc=el("div","card"); const gr=el("div","row click");
   const gm=el("div","meta");
@@ -728,6 +878,7 @@ function viewStudy(v){
   const gd=el("div","detail",`<div class="md">${body}</div>`);
   gc.appendChild(gd); gr.onclick=()=>gd.classList.toggle("open");
   v.appendChild(gc);
+  }
 
   const J = st.what_the_jds_actually_say;
   if(J){
@@ -841,6 +992,51 @@ function viewNotes(v){
       `<b>${S.pending}</b> tick${S.pending===1?"":"s"} and note${S.pending===1?"":"s"} waiting for the next sweep.
        They're saved to disk — shutting down or skipping a run can't lose them.`));
   }
+}
+
+/* ---------- projects ----------
+   Each project is a card with its own AI box. An entry is logged (fsync'd event,
+   +10 points, lands in dashboard-inbox.md at the next sweep) and Claude answers
+   in that project's context. Projects themselves live in config.json. */
+async function viewProjects(v){
+  v.appendChild(el("div","hero",
+    `<h1>Projects</h1><p>Log progress or ask anything. Every entry is saved, counts toward your points, and the next sweep reads it.</p>`));
+  const box=el("div"); v.appendChild(box);
+  const data = S.projectsData || await get("projects") || {projects:[],entries:{}};
+  S.projectsData = data;
+  if(!data.projects.length){ box.appendChild(el("div","note","No projects yet. Add them to <code>config.json</code> under <code>projects</code>.")); return; }
+  data.projects.forEach(pr=>{
+    const ents=(data.entries[pr.id]||[]);
+    const mine=ents.filter(x=>x.who==="you");
+    const last=mine.length?mine[mine.length-1].ts:"";
+    const c=el("div","card proj");
+    c.innerHTML=`<div class="proj-hd"><div><div class="ttl">${esc(pr.title)}</div>
+        <div class="proj-sub">${esc(pr.blurb||"")}</div></div>
+        <div class="proj-meta">${mine.length} entr${mine.length===1?"y":"ies"}${last?` · last ${esc(relDay(last.slice(0,10)))}`:""}</div></div>`;
+    const th=el("div","proj-thread");
+    ents.slice(-8).forEach(x=>th.appendChild(el("div","pmsg "+(x.who==="you"?"me":"ai"),
+      `<span class="when">${esc(x.who==="you"?"you":"claude")} · ${esc(fmtDay(x.ts.slice(0,10)))}</span>${md(x.text)}`)));
+    c.appendChild(th);
+    const row=el("div","proj-in");
+    const ta=el("textarea","jot"); ta.rows=2; ta.placeholder="What did you do, or what's blocking you?";
+    const b=el("button","btn","Log + ask");
+    const send=async()=>{
+      const t=ta.value.trim(); if(!t) return;
+      b.disabled=true; b.textContent="thinking…";
+      const r=await post("project",{id:pr.id,text:t});
+      b.disabled=false; b.textContent="Log + ask";
+      if(r && !r.error){ S.projectsData=r.projects; S.pending=r.pending; ta.value="";
+        toast("<b>+10</b> logged to "+esc(pr.title));
+        get("points").then(pt=>{ if(pt){S.points=pt; paintScore();} });
+        get("history").then(h=>{ if(h){S.history=h; paintTabs();} });
+        paint(); }
+      else toast("Couldn't save: "+esc((r&&r.error)||"server error"));
+    };
+    b.onclick=send;
+    ta.onkeydown=e=>{ if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)) send(); };
+    row.appendChild(ta); row.appendChild(b); c.appendChild(row);
+    box.appendChild(c);
+  });
 }
 
 /* =====================================================================
@@ -1220,7 +1416,7 @@ function wireAsk(){
 function paint(){
   const v=$("#view"); v.innerHTML="";
   ({today:viewToday,calendar:viewCalendar,events:viewEvents,log:viewLog,leads:viewLeads,study:viewStudy,
-    ai:viewAI,briefs:viewBriefs,notes:viewNotes}[S.tab]||viewToday)(v);
+    ai:viewAI,briefs:viewBriefs,notes:viewNotes,projects:viewProjects}[S.tab]||viewToday)(v);
   window.scrollTo({top:0,behavior:"instant"});
 }
 
@@ -1254,11 +1450,17 @@ function paint(){
   S.points = (await get("points")) || {};
   S.tasks = tasks||{};
   S.leads=leads||[]; S.briefs=briefs||[]; S.raw=raw||{}; S.stats=stats||{};
-  S.checks=(checks||{}).checks||{}; S.study=study||{}; S.platforms=platforms||{};
+  S.checks=(checks||{}).checks||{}; S.study=study||{}; get("whoami").then(w=>{ if(w&&w.name!==S.who){ S.who=w.name; paint(); } }); S.platforms=platforms||{};
   S.notes=notes||{}; S.pending=(queue||{}).pending||0;
 
   $("#brandsub").textContent =
     `${S.stats.applied_count||0} applied · ${(S.stats.screened_out||0).toLocaleString()} screened · sweep ${S.stats.latest_brief||"—"}`;
 
   paintTabs(); paintScore(); paint();
+  // Screenshot links: #tab=leads&theme=light&preview=2&view=grade&line=L2
+  const H=Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  if(H.theme) document.documentElement.setAttribute("data-theme",H.theme);
+  if(H.filter) S.filter=H.filter;
+  if(H.tab){ S.tab=H.tab; paintTabs(); paint(); }
+  if(H.preview) openPreview(+H.preview, H.view, H.line);
 })();

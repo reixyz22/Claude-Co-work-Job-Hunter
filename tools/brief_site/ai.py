@@ -3,9 +3,9 @@ The dashboard's ask bar.  Two layers, so it always does *something*:
 
   1. A local command parser that needs nothing installed:
        pin agent fair dec 15 6pm        -> calendar pin
-       remind me fri 9am follow up w/ the recruiter
-       log got 2 referrals at the meetup   -> accomplishment for today
-       log yesterday: finished the testing module
+       remind me fri 9am follow up w/ Katrina
+       log got 2 refs at the grindr panel   -> accomplishment for today
+       log yesterday: finished the Kotlin module
   2. A real model for everything else, tried in this order:
        a. the Claude Code CLI (`claude -p`) if it is on PATH -- uses your plan
        b. ANTHROPIC_API_KEY in the environment -- direct HTTPS, stdlib only
@@ -128,20 +128,17 @@ def fmt12(hhmm):
 
 
 # ---------------------------------------------------------------- model
-SYSTEM = """You are the assistant built into the user's job-hunt dashboard. {user_context}
-Answer in 1-4 short sentences, plain text, no markdown headers. Be direct; they decide, you don't manage their schedule.
+SYSTEM = """You are the assistant built into William Pitts's job-hunt dashboard (Chicago, CTA only, no car).
+Answer in 1-4 short sentences, plain text, no markdown headers. Be direct; he decides, you don't manage his schedule.
 Times: always lead with the START time, e.g. "STARTS 6:00 PM Wed Dec 2". Never RSVP or register for anything.
-If they ask you to put something on the calendar, remind them, or peg an event, add it to "pins".
-If they tell you something they did, add it to "wins" (dated; default today).
+If he asks you to put something on the calendar, remind him, or peg an event, add it to "pins".
+If he tells you something he did, add it to "wins" (dated; default today).
 Reply with ONE JSON object and nothing else:
 {"reply": "...", "pins": [{"date":"YYYY-MM-DD","time":"HH:MM or empty","title":"...","note":"...","event_id":"ev-... or empty"}], "wins": [{"date":"YYYY-MM-DD","text":"..."}]}"""
 
 
-def build_prompt(q, ctx, cfg=None):
-    # user_context lives in config.json (e.g. "Based in Chicago, transit only, no car.")
-    system = SYSTEM.replace("{user_context}", ((cfg or {}).get("user_context") or "").strip())
-    who = ((cfg or {}).get("user_name") or "User").strip()
-    return f"{system}\n\n--- DASHBOARD CONTEXT (today is {date.today().isoformat()}, {date.today():%A}) ---\n{ctx}\n--- END CONTEXT ---\n\n{who}: {q}"
+def build_prompt(q, ctx):
+    return f"{SYSTEM}\n\n--- DASHBOARD CONTEXT (today is {date.today().isoformat()}, {date.today():%A}) ---\n{ctx}\n--- END CONTEXT ---\n\nWilliam: {q}"
 
 
 def _extract_json(text):
@@ -209,7 +206,7 @@ def ask(q, ctx, cfg=None):
     if local:
         local["engine"] = "local"
         return local
-    prompt = build_prompt(q, ctx, cfg)
+    prompt = build_prompt(q, ctx)
     errors = []
     for name, fn in (("claude-cli", _via_cli), ("api", _via_api)):
         try:
@@ -228,3 +225,33 @@ def ask(q, ctx, cfg=None):
     if errors:
         msg += "  (" + "; ".join(errors)[:300] + ")"
     return {"reply": msg, "pins": [], "wins": [], "engine": "offline"}
+
+
+PROJECT_SYSTEM = """You are William Pitts's project partner inside his job-hunt dashboard. He is a Python-first junior dev in Chicago learning C++, C# and Unreal.
+This box is for ONE project, named below. He logs progress, asks questions or thinks out loud here.
+Answer in 1-5 short sentences, plain text. Be direct and concrete: next step, the likely bug, the thing to read. No cheerleading, no lectures.
+If he tells you something he finished, add it to "wins" (dated; default today).
+Reply with ONE JSON object and nothing else:
+{"reply": "...", "wins": [{"date":"YYYY-MM-DD","text":"..."}]}"""
+
+
+def project_ask(q, project, past, cfg=None):
+    """One project's AI box. `past` is a list of (when, who, text), oldest first."""
+    cfg = cfg or {}
+    hist = "\n".join(f"- {w} {who}: {t[:400]}" for w, who, t in past[-14:]) or "(nothing logged yet)"
+    prompt = (f"{PROJECT_SYSTEM}\n\n--- PROJECT: {project.get('title','')} ---\n{project.get('blurb','')}\n"
+              f"--- RECENT LOG FOR THIS PROJECT ---\n{hist}\n--- END ---\n"
+              f"(today is {date.today().isoformat()}, {date.today():%A})\n\nWilliam: {q}")
+    errors = []
+    for name, fn in (("claude-cli", _via_cli), ("api", _via_api)):
+        try:
+            out = fn(prompt, cfg)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{name}: {e}")
+            continue
+        if out is not None:
+            res = _extract_json(out)
+            res["engine"] = name
+            return res
+    return {"reply": "Logged. (No model reachable right now, so no answer; the next sweep will still read this.)"
+            + ("  (" + "; ".join(errors)[:200] + ")" if errors else ""), "wins": [], "engine": "offline"}
