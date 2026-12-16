@@ -6,6 +6,8 @@ schema.sql defines the tables and rules; this file holds the verbs.
 Headers: William. Bodies: drafted with Claude on 2026-12-15 (fair day);
 the stubbed copy is William's homework to rewrite by hand.
 """
+from __future__ import annotations   # lets `str | None` hints load on Python 3.8 and 3.9
+
 import difflib
 import json
 import os

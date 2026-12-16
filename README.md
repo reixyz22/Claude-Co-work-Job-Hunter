@@ -101,16 +101,30 @@ erDiagram
 
 > AI drafts can be wrong. Read every resume before you send it. Full disclaimer: [`skills/setup/references/disclaimers.md`](skills/setup/references/disclaimers.md).
 
-1. Install [Claude Code](https://code.claude.com/docs/en/setup) and Python 3. For PDFs, install MiKTeX (`winget install -e --id MiKTeX.MiKTeX`) or Typst.
+1. Install [Claude Code](https://code.claude.com/docs/en/setup) (run `claude` once to sign in) and Python 3.8 or newer. For PDFs, install MiKTeX (`winget install -e --id MiKTeX.MiKTeX`) or Typst.
 2. Build and install the plugin: `git archive --format=zip -o daily-job-hunter.plugin HEAD`. Use `git archive`, not "Download ZIP", which adds a wrapper folder the loader rejects.
 3. Run `/setup`: profile, resume, code folders for a skills inventory, target companies, ethics filter. About ten minutes. *0.4.0 preview:* setup doesn't create the database workspace yet; [`tools/onboard/onboard_test_user.py`](tools/onboard/onboard_test_user.py) shows the layout `/sweep` expects.
-4. Run `/sweep`, or schedule it daily. Then open the dashboard:
+4. Run `/sweep` once by hand in the workspace. Then open the dashboard:
 
    ```
-   python tools/brief_site/serve.py --db db/jobs.db     # http://127.0.0.1:8787
+   python tools/brief_site/serve.py --db <workspace>/jobs.db --root <workspace>     # http://127.0.0.1:8787
    ```
 
-5. Tick what you apply to and kill what's dead. Every click writes straight to the database.
+5. Make it run every morning ([`tools/schedule`](tools/schedule)). It runs as you, unattended, and logs each run to `<workspace>/logs/sweep-<date>.log`:
+
+   ```
+   # Windows (Task Scheduler; wakes the PC from sleep, catches up after a shutdown)
+   powershell -ExecutionPolicy Bypass -File tools\schedule\schedule-sweep.ps1 -Workspace C:\Users\you\jobhunter
+   #   options: -At 7:30am   -Days Daily   -Remove
+
+   # macOS / Linux (cron; the machine has to be awake at that time)
+   tools/schedule/schedule-sweep.sh ~/jobhunter               # weekdays at 6:00
+   tools/schedule/schedule-sweep.sh ~/jobhunter "30 7 * * *"  # any cron schedule
+   ```
+
+   Test a run right away with `tools/schedule/run-sweep.bat <workspace>` (or `run-sweep.sh`). The scheduled run cannot answer permission prompts, so pre-approve the tools `/sweep` uses in `<workspace>/.claude/settings.json` (the onboarding script writes that file).
+
+6. Tick what you apply to and kill what's dead. Every click writes straight to the database.
 
 **Try the demo first:** `tools/brief_site/start-demo.bat` serves a resettable demo with fictional employers, the grader view and citations. No Claude account needed. Cover letters and PDFs need Claude Code and a LaTeX install.
 
