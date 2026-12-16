@@ -103,20 +103,7 @@ Open http://127.0.0.1:8787. Tick what you apply to and kill what's dead: every c
 
 ### 7. Make it run every morning
 
-A scheduled run needs a long-lived sign-in. Create one:
-
-```
-claude setup-token
-```
-
-Save the token it prints as `CLAUDE_CODE_OAUTH_TOKEN`. Keep it out of chats and files.
-
-```powershell
-# Windows: paste the token at the prompt
-$tok = Read-Host 'Paste token'; [Environment]::SetEnvironmentVariable('CLAUDE_CODE_OAUTH_TOKEN', $tok.Trim(), 'User'); Remove-Variable tok
-```
-
-On macOS and Linux, cron doesn't read your shell profile: put `CLAUDE_CODE_OAUTH_TOKEN=<token>` on its own line at the top of `crontab -e`.
+The scheduled run uses the login you made with `claude` in step 1, so stay signed in. Don't set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` for this: a run signed in with that token gets no claude.ai connectors and no Claude in Chrome, so it can't search with Exa or verify a posting in the browser. If the PC sleeps, the task wakes it.
 
 Then schedule it ([`tools/schedule`](tools/schedule)):
 
@@ -266,7 +253,7 @@ Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
 - Unattended runs open Chrome and verify postings in a real browser (`--chrome`), because many ATS pages return 404 or 410 to a plain fetch while working fine for a person.
 - Exa and Claude in Chrome are pre-approved in the onboarding allow-list.
 - Python 3.8 and 3.9 work again (`db/db.py` used `str | None` hints).
-- Quick start rewritten: every install, connector, token and command, in order.
+- Quick start rewritten: every install, connector and command, in order.
 
 **0.4.0** (preview)
 - **SQLite backend:**
