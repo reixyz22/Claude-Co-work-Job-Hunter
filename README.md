@@ -2,15 +2,149 @@
 
 <img align="right" width="150" src="docs/qr-repo.png" alt="QR code for this repo">
 
-**The job-hunt agent that checks its own work.** It finds the few roles worth your time, writes tailored materials, grades them the way the company's screener would, and flags any line it can't back up.
+**The job hunter that checks its own work.** It finds the few roles worth your time, writes a resume that can prove every line, and grades it like the company's screener before you apply.
 
-Other tools brag about how many applications they fire off. That volume is noisy and generic, and it wastes the recruiter's time along with yours. This one is picky: materials only for the best matches, and a human approves every application.
+**Wide net, tight filtering.** Every morning it searches far wider than you would by hand. Then code and a real browser throw out everything that is dead, re-dated, gated or a scam, so the morning brief holds only live roles, each with an apply link on the employer's own site. Nothing is ever sent or submitted for you.
 
 ![v2 with citations: click a resume line and the JD sentence it answers and the profile fact behind it light up](docs/screenshots/citations.png)
 
 <sub>Click any resume line: the job-description sentence it answers and the profile fact behind it light up. Code checks both quotes really exist. Demo data: fictional employer, real candidate.</sub>
 
-**Contents:** [Why it's different](#why-its-different) · [How a sweep works](#how-a-sweep-works) · [The database](#the-database) · [Quick start](#quick-start) · [Token cost](#token-cost) · [Version history](#version-history)
+**Contents:** [Quick start](#quick-start) · [Wide net, tight filtering](#wide-net-tight-filtering) · [Why it's different](#why-its-different) · [Checked twice](#every-lead-and-every-resume-gets-checked-twice) · [It learns from its misses](#it-learns-from-its-misses) · [The database](#the-database) · [Token cost](#token-cost) · [Version history](#version-history)
+
+## Quick start
+
+> AI drafts can be wrong. Read every resume before you send it. Full disclaimer: [`skills/setup/references/disclaimers.md`](skills/setup/references/disclaimers.md).
+
+**Just looking?** `tools/brief_site/start-demo.bat` serves a resettable demo with fictional employers, the grader view and citations. No Claude account needed.
+
+### What you need
+
+| | What | Why |
+|---|---|---|
+| Account | A Claude plan that includes Claude Code (Pro or higher) | Runs the sweep and the materials builds |
+| Install | [Claude Code](https://code.claude.com/docs/en/setup), Python 3.8+, Git, Google Chrome | The agent, the backend, the code, the browser it verifies in |
+| Connect | **Exa** connector on claude.ai | Web search. The sweep's main discovery tool |
+| Connect | **Claude in Chrome** extension ([claude.ai/chrome](https://claude.ai/chrome)) | Opens each posting on the employer's site, the way you would |
+| Optional | MiKTeX or Typst | One-page PDF resumes |
+| Optional | Gmail or Outlook connector | Confirmations and rejections update status on their own, read-only |
+
+### 1. Install the tools
+
+Windows:
+
+```powershell
+winget install -e --id Anthropic.ClaudeCode
+winget install -e --id Python.Python.3.12
+winget install -e --id Git.Git
+winget install -e --id Google.Chrome
+winget install -e --id MiKTeX.MiKTeX      # optional, for PDF resumes
+```
+
+macOS and Linux: install the same five from their own sites, or with your package manager.
+
+Then sign in to Claude Code once:
+
+```
+claude
+```
+
+### 2. Connect search and the browser
+
+1. **Exa:** on claude.ai, open Settings → Connectors and add **Exa**. Claude Code picks up claude.ai connectors by itself. Check with `claude mcp list`, which should show `claude.ai Exa: … Connected`.
+2. **Claude in Chrome:** install the extension from [claude.ai/chrome](https://claude.ai/chrome) and sign in to claude.ai in Chrome **with the same account** as Claude Code.
+3. **Optional:** add the Gmail or Outlook connector the same way, for inbox status. It is read-only and never sends.
+
+### 3. Get the code and the plugin
+
+```
+git clone https://github.com/reixyz22/Claude-Co-work-Job-Hunter
+claude plugin marketplace add reixyz22/Claude-Co-work-Job-Hunter
+claude plugin install daily-job-hunter@reixyz22
+```
+
+The plugin adds `/setup`, the inbox check and the event finder to Claude Code. The clone holds the database, the dashboard and the poller, which your workspace runs from.
+
+<sub>Claude Cowork instead of Claude Code? Build the plugin file with `git archive --format=zip -o daily-job-hunter.plugin HEAD` and install that. Use `git archive`, not "Download ZIP", which adds a wrapper folder the loader rejects.</sub>
+
+### 4. Create your workspace
+
+*0.4.0 preview:* `/setup` doesn't build the database workspace yet. The onboarding script does. It creates a complete workspace for a fictional user, Alex, which you then make yours:
+
+```
+cd Claude-Co-work-Job-Hunter
+python tools/onboard/onboard_test_user.py --dir ~/jobhunter
+```
+
+It writes `profile.md`, `CLAUDE.md`, `jh.py`, a fresh `jobs.db`, the `/sweep` skill, a poller registry seeded with a few Chicago employers (`--no-seed` skips that), and `.claude/settings.json`.
+
+Then:
+
+- **Rewrite `profile.md`** with your own facts, keeping its section headings: targeting, projects, experience, the rules for anything an employer reads. It is the only source of facts about you. The sweep never invents experience, so anything missing here never appears on a resume.
+- **Change the name** in `CLAUDE.md` from Alex to yours.
+- **Read `.claude/settings.json`.** It pre-approves the tools `/sweep` uses (Python, web search, Exa, Claude in Chrome, file edits in the workspace), because a scheduled run can't stop to ask. Trim anything you don't want it doing.
+
+### 5. Run the first sweep by hand
+
+```
+cd ~/jobhunter
+claude --chrome
+```
+
+Accept the prompt to trust this folder, then type `/sweep`. A sweep takes about 10 to 20 minutes. It writes `brief-<date>.md` in the workspace and stores every lead and kill in `jobs.db`.
+
+### 6. Open the dashboard
+
+```
+python <repo>/tools/brief_site/serve.py --db ~/jobhunter/jobs.db --root ~/jobhunter
+```
+
+Open http://127.0.0.1:8787. Tick what you apply to and kill what's dead: every click writes straight to the database. On Windows, `tools/brief_site/install-autostart.bat` starts it at login.
+
+### 7. Make it run every morning
+
+A scheduled run needs a long-lived sign-in. Create one:
+
+```
+claude setup-token
+```
+
+Save the token it prints as `CLAUDE_CODE_OAUTH_TOKEN`. Keep it out of chats and files.
+
+```powershell
+# Windows: paste the token at the prompt
+$tok = Read-Host 'Paste token'; [Environment]::SetEnvironmentVariable('CLAUDE_CODE_OAUTH_TOKEN', $tok.Trim(), 'User'); Remove-Variable tok
+```
+
+On macOS and Linux, cron doesn't read your shell profile: put `CLAUDE_CODE_OAUTH_TOKEN=<token>` on its own line at the top of `crontab -e`.
+
+Then schedule it ([`tools/schedule`](tools/schedule)):
+
+```
+# Windows: Task Scheduler. Wakes the PC from sleep and catches up after a shutdown.
+powershell -ExecutionPolicy Bypass -File tools\schedule\schedule-sweep.ps1 -Workspace C:\Users\you\jobhunter
+#   options: -At 7:30am   -Days Daily   -Remove
+
+# macOS / Linux: cron. The machine has to be awake at that time.
+tools/schedule/schedule-sweep.sh ~/jobhunter               # weekdays at 6:00
+tools/schedule/schedule-sweep.sh ~/jobhunter "30 7 * * *"  # any cron schedule
+```
+
+Test it right away with `tools/schedule/run-sweep.bat <workspace>` (or `run-sweep.sh`). Each run opens Chrome if it's closed, waits for the extension to connect, runs `/sweep` with `--chrome`, and logs to `<workspace>/logs/sweep-<date>.log`. A Chrome window opening at 6:00 is the sweep at work.
+
+### 8. Every day after that
+
+Read the brief or the dashboard's Today tab, apply to what's worth it, and tick it. Kill what's dead with a reason. The next sweep reads your clicks before it searches.
+
+## Wide net, tight filtering
+
+![Other tools brag about how many applications they send. This one is picky. 1,065 postings checked, 873 screened out before a human saw them; 192 leads surfaced, each with a real employer apply link; 73 applied, 38% of surfaced leads](docs/poster/pages/funnel.png)
+
+Spray-and-pray auto-apply is noisy and generic, and it burns the recruiter's time along with yours. Here the agent does the sifting and a human approves every application.
+
+- **Wide net.** One sweep runs 10 to 20 searches in parallel subagents, polls employers' own ATS boards with zero tokens, and reads job-alert email if you connect it.
+- **Tight filtering.** In the author's own search, 1,065 postings were checked, 873 screened out before a human saw them, 192 surfaced with a real employer apply link, and 73 applied: 38% of what surfaced.
+- **You stay in the loop.** Nothing is ever sent or submitted for you. Full builds go to top matches only.
 
 ## Why it's different
 
@@ -20,12 +154,29 @@ Other tools brag about how many applications they fire off. That volume is noisy
 | **One pass.** The model writes once and sounds confident | **Two passes.** v1 → a grader sub-agent posing as the company's ATS → v2 |
 | **Trust the model.** Plausible claims nobody can verify | **Proof.** Every line cites a JD sentence and a profile fact; code checks both quotes exist |
 | **Rules in prompts.** Token-heavy, probabilistic, drifting over months | **Rules in SQL.** Deterministic, reliable, zero tokens |
-| **Job boards.** Recycled, stale, scam-prone listings | **Employer ATS.** Dated, live links, verified on the employer's own site |
+| **Job boards.** Recycled, stale, scam-prone listings | **Employer ATS.** Dated, live links, opened in a real browser on the employer's own site |
 | **Hide the gaps.** Pad the resume | **Learn from them.** Gaps become a study list weighted by how many real postings ask |
 
 It also finds in-person events ranked by who's in the room, and it watches your inbox read-only, so confirmations and rejections update status on their own.
 
-In the author's own search: 1,065 postings screened, 192 surfaced, 73 applied. Of 624 logged kills, 4 in 10 *looked* real and were filled, expired, mirrored or scams.
+<details>
+<summary>How it compares, feature by feature</summary>
+
+![Everyone else counts applications. This one checks what's true. Auto-apply bots, match scorers, trackers and ChatGPT scheduled tasks compared with Job Hunter](docs/poster/pages/compare.png)
+
+</details>
+
+### 4 in 10 killed postings *looked* real
+
+![624 logged kills: 31% dead, expired or filled; 10% scams, fakes, mirror sites; 31% experience gate; 7% ethics or pay floor; 5% location; 17% other](docs/poster/pages/kills.png)
+
+They were filled, expired, relisted by a mirror site, or outright scams, and each would have cost a tailored resume and an evening. A posting's age comes only from the employer's own ATS: "Reposted 2 days ago" on a job board is not evidence. A company that ghosts two applications turns yellow on its own, computed in SQL.
+
+## Every lead and every resume gets checked twice
+
+![Finding leads: search, verify, SQL filter, rank. Materials for the best match: resume v1, grader sub-agent, resume v2, code check. 58 v1 screener score to 86 v2](docs/poster/pages/two-passes.png)
+
+Search is cheap and parallel; judgment happens once, on the survivors.
 
 ## It learns from its misses
 
@@ -48,7 +199,7 @@ Notes also drift and contradict as they grow, so a lesson that proves itself mov
 flowchart LR
   A["SQL: what do we know?<br/>blocked companies"] --> B["Poll employer ATS boards<br/>zero tokens"]
   A --> C["Web search<br/>small parallel subagents"]
-  B --> D["Verify on the employer's page<br/>14-day freshness"]
+  B --> D["Verify in Chrome on the employer's page<br/>14-day freshness"]
   C --> D
   D --> E["Fit score 0-100"]
   E --> F[("SQLite<br/>url UNIQUE")]
@@ -97,37 +248,6 @@ erDiagram
 - **Ghosters fade out on their own.** A view marks any company yellow after 2 unanswered applications. A ghost expires after a year, or at a milestone such as a new degree.
 - **One door.** `db/db.py` is the only code that touches the file, and the dashboard and the agent share it. Function headers were hand-written; the bodies were drafted with AI and read line by line.
 
-## Quick start
-
-> AI drafts can be wrong. Read every resume before you send it. Full disclaimer: [`skills/setup/references/disclaimers.md`](skills/setup/references/disclaimers.md).
-
-1. Install [Claude Code](https://code.claude.com/docs/en/setup) (run `claude` once to sign in) and Python 3.8 or newer. For PDFs, install MiKTeX (`winget install -e --id MiKTeX.MiKTeX`) or Typst.
-2. Build and install the plugin: `git archive --format=zip -o daily-job-hunter.plugin HEAD`. Use `git archive`, not "Download ZIP", which adds a wrapper folder the loader rejects.
-3. Run `/setup`: profile, resume, code folders for a skills inventory, target companies, ethics filter. About ten minutes. *0.4.0 preview:* setup doesn't create the database workspace yet; [`tools/onboard/onboard_test_user.py`](tools/onboard/onboard_test_user.py) shows the layout `/sweep` expects.
-4. Run `/sweep` once by hand in the workspace. Then open the dashboard:
-
-   ```
-   python tools/brief_site/serve.py --db <workspace>/jobs.db --root <workspace>     # http://127.0.0.1:8787
-   ```
-
-5. Make it run every morning ([`tools/schedule`](tools/schedule)). It runs as you, unattended, and logs each run to `<workspace>/logs/sweep-<date>.log`:
-
-   ```
-   # Windows (Task Scheduler; wakes the PC from sleep, catches up after a shutdown)
-   powershell -ExecutionPolicy Bypass -File tools\schedule\schedule-sweep.ps1 -Workspace C:\Users\you\jobhunter
-   #   options: -At 7:30am   -Days Daily   -Remove
-
-   # macOS / Linux (cron; the machine has to be awake at that time)
-   tools/schedule/schedule-sweep.sh ~/jobhunter               # weekdays at 6:00
-   tools/schedule/schedule-sweep.sh ~/jobhunter "30 7 * * *"  # any cron schedule
-   ```
-
-   Test a run right away with `tools/schedule/run-sweep.bat <workspace>` (or `run-sweep.sh`). The scheduled run cannot answer permission prompts, so pre-approve the tools `/sweep` uses in `<workspace>/.claude/settings.json` (the onboarding script writes that file).
-
-6. Tick what you apply to and kill what's dead. Every click writes straight to the database.
-
-**Try the demo first:** `tools/brief_site/start-demo.bat` serves a resettable demo with fictional employers, the grader view and citations. No Claude account needed. Cover letters and PDFs need Claude Code and a LaTeX install.
-
 ## Token cost
 
 A Claude Pro plan runs it. Most savings come from moving work out of the model:
@@ -141,7 +261,14 @@ Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
 
 ## Version history
 
-**0.4.0** (preview, `sql-backend` branch)
+**0.4.1** Daily-run tools.
+- `tools/schedule`: Task Scheduler and cron scripts for an unattended morning sweep, with a log per run.
+- Unattended runs open Chrome and verify postings in a real browser (`--chrome`), because many ATS pages return 404 or 410 to a plain fetch while working fine for a person.
+- Exa and Claude in Chrome are pre-approved in the onboarding allow-list.
+- Python 3.8 and 3.9 work again (`db/db.py` used `str | None` hints).
+- Quick start rewritten: every install, connector, token and command, in order.
+
+**0.4.0** (preview)
 - **SQLite backend:**
   - `db/schema.sql` plus `db/db.py` replace markdown parsing.
   - Company aliases, auto-yellow for ghosting, milestones.

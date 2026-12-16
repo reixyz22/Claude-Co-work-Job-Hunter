@@ -217,7 +217,9 @@ main(sys.argv[1:])
 
 SETTINGS = {"model": "sonnet", "permissions": {"allow": [
     "Bash(py jh.py:*)", "Bash(py:*)", "Bash(python:*)", "PowerShell(py:*)", "WebSearch", "WebFetch",
-    "Agent", "Read", "Write", "Edit", "Glob", "Grep"]}}   # a scheduled run must never stop to ask
+    "Agent", "Read", "Write", "Edit", "Glob", "Grep",
+    "mcp__claude_ai_Exa",        # Exa search, added as a claude.ai connector
+    "mcp__claude-in-chrome"]}}   # verify postings in a real browser; a scheduled run must never stop to ask
 
 # A few Chicago employers to seed the poller. --resolve-file probes Greenhouse/Lever/Ashby
 # and registers only the ones that answer.
