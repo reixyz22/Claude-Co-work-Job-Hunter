@@ -105,6 +105,8 @@ Open http://127.0.0.1:8787. Tick what you apply to and kill what's dead: every c
 
 The scheduled run uses the login you made with `claude` in step 1, so stay signed in. Don't set `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` for this: a run signed in with that token gets no claude.ai connectors and no Claude in Chrome, so it can't search with Exa or verify a posting in the browser. If the PC sleeps, the task wakes it.
 
+That login has an end date. `claude auth status` shows it as `loginExpiresAt`, and refreshing doesn't move it. Before that date, run `claude auth login` again, or the morning runs stop with a sign-in error in the log. Each run's log also warns you once the end is near.
+
 Then schedule it ([`tools/schedule`](tools/schedule)):
 
 ```
