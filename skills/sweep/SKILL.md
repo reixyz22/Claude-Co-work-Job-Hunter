@@ -63,14 +63,17 @@ once for the employer's own page before reporting it. Subagents do not drop,
 rank or write files.
 
 ## STEP 3: Verify (you, not the subagents)
-For each candidate that is not blocked, open the employer URL once (WebFetch) and
-decide:
-- **Live?** 404, 410 or "no longer accepting" is a kill: `dead`. But WebFetch cannot run
-  JavaScript, and many ATS pages (Workday, Ashby, Workable, iCIMS) come back empty,
-  403 or 404 to it while working fine for a person. **Before killing anything as dead or
-  undated, open it in the browser** (Claude in Chrome, or the built-in browser if that is
-  what this session has) and read the rendered page. Only a rendered "not found" or
-  "position filled" is a kill.
+Every candidate is opened in Claude in Chrome, the rendered page read, before it is
+stored as a lead or named in the brief. A lead needs a rendered page on the employer's
+own site showing the role and an Apply control. WebFetch and Exa are for finding
+candidates and reading the JD, never for deciding a posting is live. No rendered page
+means no lead: kill it as `unverified` with what was tried. If Chrome is not connected,
+stop and write that in the brief instead of falling back.
+
+For each candidate that is not blocked, decide from the rendered page:
+- **Live?** A rendered "not found", "no longer accepting" or "position filled" is a
+  kill: `dead`. If the deep link fails, search the employer's own board for the req
+  number once before killing.
 - **Entry level for this profile?** "2+ years" with no "or equivalent / portfolio"
   clause is a kill: `experience`. "0-2 years" passes.
 - **Fresh?** If the page shows a date, older than 14 days is a kill: `stale`
