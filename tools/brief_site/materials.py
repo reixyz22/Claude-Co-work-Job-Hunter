@@ -204,7 +204,10 @@ line and looks careless. Shorten each by 3 to 6 words. Keep every keyword, fact 
 Output ONLY JSON: {{"L3": "the shortened text"}}"""
 
 TUNE = """Hand-tailoring round. The candidate read this resume and decided; do not argue.
-PUT IN, each in exactly this spelling: {add}
+PUT IN: {add}
+  Some items are a screener's note about a term ("AI/ML framework named"): put in the term
+  itself, one the candidate's lines already back, never the note's words. A plain keyword
+  goes in exactly as spelled.
   A tool, language or platform goes on the Skills tools line; a practice, method or soft
   skill on the Practices line. Also add it to the one bullet whose work shows it, by
   inserting a few words. Never shorten or rewrite anything else to make room.
@@ -229,7 +232,8 @@ Output ONLY JSON: {{"title": "the job title", "hard": ["tools, languages, platfo
 "values": ["the company's own stated values or culture words, e.g. Empathy, Transparency"]}}.
 At most 20 hard, 8 soft, 8 other, 8 values."""
 
-PAGE_CHARS = 2000   # line text that fills the page with ~8 entries (measured 2026-12-18 on resume.cls)
+PAGE_CHARS = 2250   # line text that fills the page with ~8 entries: 2000 measured 2026-12-18 on resume.cls,
+                    # raised once titles stopped taking a paragraph gap (estimate, not yet measured)
 WEIGHT = {"hard": 3, "title": 2, "soft": 1, "other": 1}   # Jobscan: aim for 75-80%; past ~80% reads as stuffing
 
 # ------------------------------------------------------------------ engines
@@ -465,8 +469,6 @@ def problems(body):
     elif fill is not None and fill < 0.85:
         out.append(f"fills only {round(fill * 100)}% of the page, about {round((0.95 - fill) * 53)} printed "
                    "lines short: add bullets from real work")
-    if pdf.get("chads"):
-        out.append(f"one word alone on a printed line ({', '.join(pdf['chads'])}): shorten that bullet by a few words")
     wide = [w for w in pdf.get("overfull") or [] if w > 2]
     if wide:
         out.append(f"{len(wide)} line(s) run past the margin (up to {max(wide):.0f}pt): shorten them")
@@ -610,6 +612,18 @@ def _run(job_id, cfg):
             db.set_materials(job_id, "failed", {"error": str(e)[:400]})
 
 
+def _strip_echo(L, new):
+    """A cheap model sometimes copies the line's label or its entry header (section, employer,
+    title, dates) onto the front of the text. Cut anything before where the old text begins,
+    or any header piece it starts with."""
+    new = re.sub(r"^\s*(\[[^\]]*\]|\(?\b" + re.escape(L.get("section") or "~") + r"\b\)?:?)\s*", "", new)
+    for part in (L.get("section"), L.get("role"), L.get("sub"), L.get("meta")):
+        part = (part or "").strip()
+        if part and new.lstrip(" -—:|").startswith(part):
+            new = new.lstrip(" -—:|")[len(part):]
+    return new.lstrip(" -—:|")
+
+
 def _keep_unasked(old, new, remove, skills):
     """The human's ticks are the whole change. A cheap model trims to make room anyway, so
     code undoes anything it took out unasked: a Skills item it dropped goes back on the end,
@@ -637,11 +651,13 @@ def quick_tune(job_id, add, remove, cfg):
         raise RuntimeError("no built resume to tune")
     lines, meter, t0 = body[F]["lines"], [], time.time()
     bare = lambda ks: [re.sub(r"\s*\(.*?\)\s*$", "", k).strip() for k in ks]   # the grader's own notes stay out
-    new = parse_json(call(TUNE.format(add=json.dumps(bare(add)), remove=json.dumps(bare(remove)), lines=_lines_txt(lines)),
+    txt = "\n".join(f'{L["id"]} ({L.get("section")}): {L["text"]}' for L in lines if (L.get("text") or "").strip())
+    new = parse_json(call(TUNE.format(add=json.dumps(bare(add)), remove=json.dumps(bare(remove)), lines=txt),
                           cfg, "tune_model", meter))
     for L in lines:
         if isinstance(new.get(L["id"]), str):
-            t = _keep_unasked(L.get("text") or "", new[L["id"]], bare(remove), L.get("section") == "Skills")
+            t = _strip_echo(L, new[L["id"]])
+            t = _keep_unasked(L.get("text") or "", t, bare(remove), L.get("section") == "Skills")
             if t != (L.get("text") or ""):
                 L["text"], L["changed"], L["why"] = t, True, "hand-tuned"
     label_skills(lines)

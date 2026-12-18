@@ -113,9 +113,11 @@ def to_tex(lines, profile, tight=False):
             if role:
                 style = r"\textsl" if sec == "Projects" else r"\textbf"     # project stack vs job dates
                 # parfillskip=0 pushes the date flush right; without a date it would stretch the name.
-                t.append(rf"\textbf{{{_tex(role)}}}" + (rf" \hfill {style}{{{_tex(meta)}}}{{\parfillskip=0pt\par}}"
-                                                       if meta else r"\par"))
-            if sub:
+                # A title (sub) shares the paragraph, one line down: no paragraph gap between them.
+                end = (r"\\" + rf"\textsl{{{_tex(sub)}}}" + ("" if items else r"\par")) if sub else r"\par"
+                t.append(rf"\textbf{{{_tex(role)}}}" + (rf" \hfill {style}{{{_tex(meta)}}}" + (end if sub else r"{\parfillskip=0pt\par}")
+                                                       if meta else end))
+            elif sub:
                 t.append(rf"\textsl{{{_tex(sub)}}}" + ("" if items else r"\par"))
             if items and role:
                 t.append(r"\begin{list2}" + "".join(rf"\item {_tex(i)} " for i in items) + r"\end{list2}")
