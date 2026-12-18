@@ -10,7 +10,22 @@
 
 <sub>Click any resume line: the job-description sentence it answers and the profile fact behind it light up. Code checks both quotes really exist. Demo data: fictional employer, real candidate.</sub>
 
-**Contents:** [Quick start](#quick-start) · [Wide net, tight filtering](#wide-net-tight-filtering) · [Why it's different](#why-its-different) · [Checked twice](#every-lead-and-every-resume-gets-checked-twice) · [It learns from its misses](#it-learns-from-its-misses) · [The database](#the-database) · [Token cost](#token-cost) · [Version history](#version-history)
+**Contents:** [What it does](#what-it-does) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Under the hood](#under-the-hood) · [Changelog](#changelog)
+
+## What it does
+
+| Most job tools | Daily Job Hunter |
+|---|---|
+| **Volume.** Auto-apply in bulk: noisy, generic, ignored | **Quality.** Full materials for top matches only; you review and send |
+| **One pass.** The model writes once and sounds confident | **Checked passes.** v1 → a grader sub-agent posing as the company's ATS → v2, and a last v3 only when it still grades under 85 |
+| **Trust the model.** Plausible claims nobody can verify | **Proof.** Every line cites a JD sentence and a profile fact; code checks both quotes exist |
+| **Rules in prompts.** Token-heavy, probabilistic, drifting over months | **Rules in SQL.** Deterministic, reliable, zero tokens |
+| **Job boards.** Recycled, stale, scam-prone listings | **Employer ATS.** Dated, live links, opened in a real browser on the employer's own site |
+| **Hide the gaps.** Pad the resume | **Learn from them.** Gaps become a study list weighted by how many real postings ask |
+
+It also finds in-person events ranked by who's in the room, and it watches your inbox read-only, so confirmations and rejections update status on their own.
+
+![Everyone else counts applications. This one checks what's true. Auto-apply bots, match scorers, trackers and ChatGPT scheduled tasks compared with Job Hunter](docs/poster/pages/compare.png)
 
 ## Quick start
 
@@ -28,6 +43,9 @@
 | Connect | **Claude in Chrome** extension ([claude.ai/chrome](https://claude.ai/chrome)) | Opens each posting on the employer's site, the way you would |
 | Optional | MiKTeX or Typst | One-page PDF resumes |
 | Optional | Gmail or Outlook connector | Confirmations and rejections update status on their own, read-only |
+
+<details>
+<summary><b>Step by step: install, connect, first sweep, daily schedule (8 steps)</b></summary>
 
 ### 1. Install the tools
 
@@ -125,7 +143,11 @@ Test it right away with `tools/schedule/run-sweep.bat <workspace>` (or `run-swee
 
 Read the brief or the dashboard's Today tab, apply to what's worth it, and tick it. Kill what's dead with a reason. The next sweep reads your clicks before it searches.
 
-## Wide net, tight filtering
+</details>
+
+## How it works
+
+### Wide net, tight filtering
 
 ![Other tools brag about how many applications they send. This one is picky. 1,065 postings checked, 873 screened out before a human saw them; 192 leads surfaced, each with a real employer apply link; 73 applied, 38% of surfaced leads](docs/poster/pages/funnel.png)
 
@@ -135,39 +157,35 @@ Spray-and-pray auto-apply is noisy and generic, and it burns the recruiter's tim
 - **Tight filtering.** In the author's own search, 1,065 postings were checked, 873 screened out before a human saw them, 192 surfaced with a real employer apply link, and 73 applied: 38% of what surfaced.
 - **You stay in the loop.** Nothing is ever sent or submitted for you. Full builds go to top matches only.
 
-## Why it's different
-
-| Most job tools | Daily Job Hunter |
-|---|---|
-| **Volume.** Auto-apply in bulk: noisy, generic, ignored | **Quality.** Full materials for top matches only; you review and send |
-| **One pass.** The model writes once and sounds confident | **Two passes.** v1 → a grader sub-agent posing as the company's ATS → v2 |
-| **Trust the model.** Plausible claims nobody can verify | **Proof.** Every line cites a JD sentence and a profile fact; code checks both quotes exist |
-| **Rules in prompts.** Token-heavy, probabilistic, drifting over months | **Rules in SQL.** Deterministic, reliable, zero tokens |
-| **Job boards.** Recycled, stale, scam-prone listings | **Employer ATS.** Dated, live links, opened in a real browser on the employer's own site |
-| **Hide the gaps.** Pad the resume | **Learn from them.** Gaps become a study list weighted by how many real postings ask |
-
-It also finds in-person events ranked by who's in the room, and it watches your inbox read-only, so confirmations and rejections update status on their own.
-
-<details>
-<summary>How it compares, feature by feature</summary>
-
-![Everyone else counts applications. This one checks what's true. Auto-apply bots, match scorers, trackers and ChatGPT scheduled tasks compared with Job Hunter](docs/poster/pages/compare.png)
-
-</details>
-
 ### 4 in 10 killed postings *looked* real
 
 ![624 logged kills: 31% dead, expired or filled; 10% scams, fakes, mirror sites; 31% experience gate; 7% ethics or pay floor; 5% location; 17% other](docs/poster/pages/kills.png)
 
 They were filled, expired, relisted by a mirror site, or outright scams, and each would have cost a tailored resume and an evening. A posting's age comes only from the employer's own ATS: "Reposted 2 days ago" on a job board is not evidence. A company that ghosts two applications turns yellow on its own, computed in SQL.
 
-## Every lead and every resume gets checked twice
+### Every lead and every resume gets checked twice
 
 ![Finding leads: search, verify, SQL filter, rank. Materials for the best match: resume v1, grader sub-agent, resume v2, code check. 58 v1 screener score to 86 v2](docs/poster/pages/two-passes.png)
 
 Search is cheap and parallel; judgment happens once, on the survivors.
 
-## It learns from its misses
+### How a sweep works
+
+```mermaid
+flowchart LR
+  A["SQL: what do we know?<br/>blocked companies"] --> B["Poll employer ATS boards<br/>zero tokens"]
+  A --> C["Web search<br/>small parallel subagents"]
+  B --> D["Verify in Chrome on the employer's page<br/>14-day freshness"]
+  C --> D
+  D --> E["Fit score 0-100"]
+  E --> F[("SQLite<br/>url UNIQUE")]
+  F --> G["Resume v1"] --> H{"Grader sub-agent<br/>as the company's ATS"} --> I["Resume v2<br/>(v3 if under 85)"]
+  I --> J["Code: is every quote real?"] --> K["LaTeX PDF<br/>on the dashboard"]
+```
+
+Code does the bookkeeping and the model does the judgment. One daily `/sweep` replaces the old 1am + 6am pair, because the database now handles the re-checking the second run used to do.
+
+### It learns from its misses
 
 ```mermaid
 flowchart LR
@@ -182,23 +200,9 @@ Every miss is logged as *what was believed, what was true, the new rule*, and th
 
 Notes also drift and contradict as they grow, so a lesson that proves itself moves into SQL, where it's enforced every run for free. Real example: a job killed for a 1-3 year gate came back ten days later as "today's top lead," because the model missed it in a large markdown kill log. As a database row, it can't come back.
 
-## How a sweep works
+## Under the hood
 
-```mermaid
-flowchart LR
-  A["SQL: what do we know?<br/>blocked companies"] --> B["Poll employer ATS boards<br/>zero tokens"]
-  A --> C["Web search<br/>small parallel subagents"]
-  B --> D["Verify in Chrome on the employer's page<br/>14-day freshness"]
-  C --> D
-  D --> E["Fit score 0-100"]
-  E --> F[("SQLite<br/>url UNIQUE")]
-  F --> G["Resume v1"] --> H{"Grader sub-agent<br/>as the company's ATS"} --> I["Resume v2"]
-  I --> J["Code: is every quote real?"] --> K["LaTeX PDF<br/>on the dashboard"]
-```
-
-Code does the bookkeeping and the model does the judgment. One daily `/sweep` replaces the old 1am + 6am pair, because the database now handles the re-checking the second run used to do.
-
-## The database
+### The database
 
 ```mermaid
 erDiagram
@@ -237,7 +241,7 @@ erDiagram
 - **Ghosters fade out on their own.** A view marks any company yellow after 2 unanswered applications. A ghost expires after a year, or at a milestone such as a new degree.
 - **One door.** `db/db.py` is the only code that touches the file, and the dashboard and the agent share it. Function headers were hand-written; the bodies were drafted with AI and read line by line.
 
-## Token cost
+### Token cost
 
 A Claude Pro plan runs it. Most savings come from moving work out of the model:
 
@@ -248,7 +252,34 @@ A Claude Pro plan runs it. Most savings come from moving work out of the model:
 
 Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
 
-## Version history
+## Changelog
+
+Every change below was tried on real builds for real job postings before it shipped. When a build came out wrong, the fix went into code or the prompt, not into a hand-edited resume.
+
+**0.4.2** Resumes you'd actually send (2026-12-17 to 18)
+
+*New*
+- **Quick hand-tailoring.** In the resume preview, click a missing keyword to put it in, or an included one to take it out, then press Quick recompile. One small, cheap model call edits only those lines (about 10 to 30 seconds), with no second grading round to argue with your call.
+- **A final v3 round, only when needed.** If the best draft still grades under 85, one last rewrite applies every note the profile can back. There is never a v4. The version that ships is the best-graded one that fits on one page, so a worse rewrite can never replace a better one.
+- **"The provider doesn't matter."** If the job asks for Codex and you use Claude Code, or AWS when you've built on Google Cloud, the resume uses the job's word. A keyword stays off only for a real reason: a language you've never used, a years or degree requirement, or a claim your profile rules out.
+- **Company values count.** Words like *empathy* or *transparency* from the posting's values section are cheap points a reader notices. The writer picks the two or three your real work shows, never all of them.
+- **Flex skills, counted.** A tool you could learn in an afternoon (Looker, LangChain, GitHub Actions) can go in the Skills line, up to 4 per resume. The preview shows how many are used, and each one lands on your study list for that screen.
+- **Study tab: what job descriptions keep asking for.** A running tally of tools across all your saved postings that your profile doesn't cover yet, most-asked first, with recent activity.
+- **Day one never ends at zero.** A new workspace keeps searching with fresh queries until it has 5 verified leads, up to 3 extra rounds.
+- **Full job descriptions.** The sweep now saves the posting's whole text from the employer's own page, including overview and values, not only the requirements. `jh.py jd <id> <file>` replaces one by hand.
+- **Built leads come first** on the Today tab, since asking for materials means you meant to apply.
+- Today notes expire on their own; checklist items take a comment.
+
+*Fixed*
+- A rebuild that fails (for example on a usage limit) keeps the last good resume instead of wiping it.
+- Job titles sit right under their employer, without a paragraph gap.
+- A word left alone on the last line of a bullet is shortened automatically, and no longer marks the resume "not ready".
+- A Skills line missing its label gets one from code, not another model round.
+- A quick edit can't drop anything you didn't untick, or copy a line's header into the bullet.
+- The dashboard server no longer keeps running stale code when a file is saved mid-restart.
+- A lead must have a rendered employer page with an Apply control before it's stored.
+
+*Under the hood:* materials went from 10 model calls to 5 (7 with v3), about half the tokens, at roughly $1 to $1.50 a build API-equivalent. Two bugs were caught by our own tests before anyone saw a broken resume: a database stage the v3 round would have crashed on, and a prompt an edit had swallowed.
 
 **0.4.1** Daily-run tools.
 - `tools/schedule`: Task Scheduler and cron scripts for an unattended morning sweep, with a log per run.
@@ -262,7 +293,7 @@ Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
   - `db/schema.sql` plus `db/db.py` replace markdown parsing.
   - Company aliases, auto-yellow for ghosting, milestones.
   - Dashboard clicks write the DB directly.
-- **Two-pass materials:** v1 → a grader sub-agent simulating the company's ATS → v2, plus one last v3 round only when the best draft still grades under 85. The best-graded version that fits one page ships. Every line carries a JD citation and a profile citation, and code verifies both.
+- **Two-pass materials:** v1 → a grader sub-agent simulating the company's ATS → v2. Every line carries a JD citation and a profile citation, and code verifies both.
 - **Materials preview:**
   - the full LaTeX document
   - gaps → learning list

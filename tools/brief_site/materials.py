@@ -205,9 +205,10 @@ Output ONLY JSON: {{"L3": "the shortened text"}}"""
 
 TUNE = """Hand-tailoring round. The candidate read this resume and decided; do not argue.
 PUT IN: {add}
-  Some items are a screener's note about a term ("AI/ML framework named"): put in the term
-  itself, one the candidate's lines already back, never the note's words. A plain keyword
-  goes in exactly as spelled.
+  A plain keyword goes in exactly as spelled. Some items are a screener's note instead
+  ("AI/ML framework named (LangChain, PyTorch, etc.)"): put in the term the note is after,
+  never the note's own words. Parentheses that list options mean: use the first option.
+  Parentheses that comment ("weakly present in L7") are not part of the term.
   A tool, language or platform goes on the Skills tools line; a practice, method or soft
   skill on the Practices line. Also add it to the one bullet whose work shows it, by
   inserting a few words. Never shorten or rewrite anything else to make room.
@@ -650,9 +651,9 @@ def quick_tune(job_id, add, remove, cfg):
     if not body.get(F):
         raise RuntimeError("no built resume to tune")
     lines, meter, t0 = body[F]["lines"], [], time.time()
-    bare = lambda ks: [re.sub(r"\s*\(.*?\)\s*$", "", k).strip() for k in ks]   # the grader's own notes stay out
+    bare = lambda ks: [re.sub(r"\s*\(.*?\)\s*$", "", k).strip() for k in ks]   # for matching what to take out
     txt = "\n".join(f'{L["id"]} ({L.get("section")}): {L["text"]}' for L in lines if (L.get("text") or "").strip())
-    new = parse_json(call(TUNE.format(add=json.dumps(bare(add)), remove=json.dumps(bare(remove)), lines=txt),
+    new = parse_json(call(TUNE.format(add=json.dumps(add), remove=json.dumps(bare(remove)), lines=txt),
                           cfg, "tune_model", meter))
     for L in lines:
         if isinstance(new.get(L["id"]), str):
@@ -661,6 +662,9 @@ def quick_tune(job_id, add, remove, cfg):
             if t != (L.get("text") or ""):
                 L["text"], L["changed"], L["why"] = t, True, "hand-tuned"
     label_skills(lines)
+    for L in lines:                                     # a flex tool taken off the page stops counting
+        if L.get("flex"):
+            L["flex"] = [f for f in L["flex"] if _norm(f) in _norm(L.get("text"))]
     profile = profile_text(cfg)
     body["tight"] = False
     try_render(job_id, body, profile)
