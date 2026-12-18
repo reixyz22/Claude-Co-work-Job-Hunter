@@ -742,7 +742,8 @@ async function openPreview(jid, startView, startLine){
       ${B.pdf?` · PDF: ${esc(B.pdf.engine)}, ${B.pdf.pages} page${B.pdf.pages===1?"":"s"}`:""}</div></div>
       <div class="pvscore">${vs.map(v=>{ const g=B["grade_"+v].score;
           return `<span class="sc ${g<80?"bad":v===F?"good":""}${v===F?" ship":""}" title="${v===F?"this version is the one rendered":""}">${v} ${g??"?"}</span>`; }).join(`<span class="arr">→</span>`)}
-        <span class="arr">keywords ${(B["grade_"+F]||{}).match??"?"}%</span></div>
+        <span class="arr">keywords ${(B["grade_"+F]||{}).match??"?"}%</span>${(()=>{ const fx=[...new Set(((B[F]||{}).lines||[]).flatMap(x=>x.flex||[]))];
+          return fx.length?`<span class="arr" title="${esc(fx.join(", "))}: study before the screen">flex ${fx.length}/4</span>`:""; })()}</div>
       <div class="pvtog">${VIEWS.map(([k,l])=>`<button data-v="${k}" aria-pressed="${view===k}">${l}</button>`).join("")}</div>
       <button class="pvx" title="Close (Esc)">✕</button></div>`;
     if((B.problems||[]).length) h+=`<div class="pvmiss bad">⚠ <b>Not ready to send.</b> The page check still fails after every fix round: ${B.problems.map(esc).join(" · ")}</div>`;

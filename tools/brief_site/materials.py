@@ -64,6 +64,10 @@ Rules:
   comes nearest. Work that touched it at all is enough.
 - Tools, languages and platforms go in where the profile or gold star shows them. A tool
   the candidate has never used stays off unless the rules below allow it.
+- The provider never matters. Same kind of thing, other vendor counts as shown: another AI
+  client or AI coding tool, another cloud, another SQL dialect goes in under the JD's name.
+  Leave a keyword off only for a better reason: a language never used, a years or degree
+  requirement, or a claim the profile bans.
 - Open with a one-line "Summary" that names this job title and ties the background to it.
 - Never name a weakness or a missing skill. No em dashes.
 - The profile may hold instructions (which graduation date to show, what never to
@@ -183,6 +187,7 @@ left points on the table by judging which notes "fit". Stop judging:
 - The Summary names this job's title word for word and links the background to it.
 - A note that asks for a number gets one the profile or gold star has. With none, make
   the outcome concrete in words; never invent a figure.
+- The provider never matters: another AI client, cloud or SQL dialect counts as the JD's own.
 - Only "gaps" (years, degrees, employers the candidate never had) stay off the page.
   Never invent an employer, title, date, degree, metric or a tool the profile never shows.
 
@@ -504,6 +509,11 @@ def _run(job_id, cfg):
 
         def revise(prev, g, head=""):
             """A rewrite that applies grade g's notes to prev; prev is what is rendered now."""
+            if extra:                                       # the addendum may cap "flex" tools: say how many are used
+                used = sorted({f for L in prev for f in L.get("flex") or []})
+                cap = int((cfg or {}).get("flex_max") or 4)
+                head += (f"FLEX SLOTS: {len(used)} of {cap} used ({', '.join(used) or 'none'}), {max(cap - len(used), 0)} "
+                         "left. A covered, common-sense keyword never takes a slot and is never marked flex.\n\n")
             return write(head + FIX.format(
                 fill=round(((body.get("pdf") or {}).get("fill") or 1) * 100),
                 used=sum(len(L.get("text") or "") for L in prev), chars=base["chars"],
