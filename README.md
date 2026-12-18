@@ -254,9 +254,92 @@ Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
 
 ## Changelog
 
-Every change below was tried on real builds for real job postings before it shipped. When a build came out wrong, the fix went into code or the prompt, not into a hand-edited resume.
+### 2026, wrapped
 
-**0.4.2** Resumes you'd actually send (2026-12-17 to 18)
+- **239 working sessions** with Claude: 217 in Cowork (April to October), the rest in Claude Code.
+- **165 morning briefs** and **59 inbox checks** written by scheduled runs.
+- **268 search queries** invented, scored, and pruned weekly by how their leads did.
+- **177 tailored resumes** typeset in LaTeX.
+- **192 backup snapshots** taken before risky edits.
+- **The kill log grew from 40 KB to 831 KB** before it was replaced by a database table. That is the whole story of 0.4.0.
+
+Each version below was earned by a miss: something went wrong in a real search, and the fix became a rule, then a script, then code. Newest is last; [jump to 0.4.2](#042-resumes-youd-actually-send-december-17-to-18).
+
+#### 0.0 The seed (March to May)
+- **It started as a question** in a normal chat: how to search Chicago jobs without the ghost listings. *"builtin is a scam site… it's ghost city."*
+- **Scheduled runs in Cowork** at 8am and 1pm, then moved to 1am and 6am so the leads are waiting at breakfast.
+- **Auto-filling applications in Chrome** was tried and dropped. Rate limits stopped it, and a human should send every application anyway.
+- **"Always include the apply links."** Each lead is checked on the employer's own site. Aggregators are only for finding.
+- **Kill lists.** An already-applied company was suggested again, so `applied.md` was born. `ghost.md` got tiers next: red never comes back, yellow is a dead link.
+- **Karma for job boards**, *"imagine reddit karma"*: a source that serves dead links sinks.
+- **An ethics filter.** Defense contractors and sports betting are never suggested.
+
+#### 0.1.0 First public release (May 6)
+- A Claude plugin anyone can install, with personal details stripped out, disclaimers first, and an MIT license. *"i just made the best job aggregator on the internet."*
+
+#### 0.1.1 and 0.2.0 Dogfooding and the inbox (July)
+- **The author ran his own `/setup`** from scratch, like a new user.
+- **Setup asks for city and state**, never a street address.
+- **Salary bands** are ranked by how winnable the role is.
+- **Gmail connector, read-only.** Confirmation and rejection emails update each application's status on their own.
+
+#### 0.2.5 The all-seeing eye (August)
+- **Email and job alerts become a main source.** The tool signs up for job alerts and reads them.
+- **The first "this should be code" moment.** *"chicago or nearby or remote is a python line not an llm expense."* That instinct built `board_poller`, which polls employers' own ATS boards for zero tokens.
+- **"Mirror mills" get a name.** They are fake aggregator copies of real postings, now caught and blocked by source.
+- **Cover letters are dropped** from the default run.
+- **A full audit after a dead Tuesday.** The instructions had grown too big for the model to follow.
+
+#### 0.3.0 to 0.3.3 Queries become the brain (September)
+- **Karma moves from boards to the search queries themselves.** The 10 weakest are retired every week into a query graveyard. Design rule: search for rare tokens, filter on sentiment.
+- **Events, ranked by who's in the room,** with no drinking-centered events.
+- **Search runs in parallel subagents**, because the real limit was the context window, not the token bill.
+- **Every application folder saves the job description first.** New resumes may only borrow wording from versions that reached a real interview.
+- **"Never name a weakness"** on anything an employer reads.
+- **The first web page out of the chats.** *"these markdown files are difficult to read… compile it all into a portal."*
+- **The Rippling adapter** joins the poller.
+
+#### 0.3.3+ Autumn rules (October to mid-November)
+- **A part-time search** gets its own afternoon run.
+- **Every lead in the brief carries its link and its materials status.** This took three reminders to stick, and it's the reason rules later moved into code.
+- **Live employer check before ranking.** Search-engine copies turned out to be 4 to 14 weeks stale, and a killed posting came back as new.
+
+#### 0.3.4 The dashboard is born (November 18 to 20)
+- *"You're moving to the web!"* The markdown brief becomes a local dashboard with Today, Leads, Study, AI Work and Notes tabs.
+- **Clicks survive a sleeping PC.** Every tick goes to a durable event log that the next sweep reads. *"make sure the loop works even when the computer is turned off."*
+- **A growing red counter** shows everything killed, and nothing else about the kills. *"would be funny to see a growing red count."*
+- **Today's load dial** (Easy, Normal, Catch-up) and **freebie tasks** for low-energy days.
+- **Points, a streak and a score ring.** *"gameify the mess out of it."*
+- **Kill buttons, a calendar and an activity log.**
+- **An ask bar wired to the Claude CLI**, so you can ask the dashboard questions or pin events in plain words.
+- **Job descriptions first** on every card. *"supposed to show a JD not your thoughts."*
+- **"Build materials" runs right away** on your PC.
+- **A drift check** found 4 claims in the base resume that were no longer true.
+- **The day starts at 6am**, not midnight.
+
+#### 0.3.5 The code starts winning (late November to December 9)
+- **Inbox Pass 3.** An admission letter sat in the Promotions tab for 3 days. *"a miss like that can't be allowed to happen again."*
+- **A 2027 internship track** with its own priority window.
+- **Resume variants for AI-shy employers and game studios.**
+- **The freshness band settled.** 0 to 14 days is fine, 15 to 30 only with a stated close date. *"128 isn't a few days over- it's redic."*
+- **`killcheck.sh`**: a grep script replaces the model reading the kill log, the last step before SQL.
+
+#### 0.4.0 Rules in SQL (December 15)
+- **The audit:** the skills were three generations of rules stacked on each other, about 30K tokens read before any work started.
+- **Kill checks, dedupe, ghost tracking, company tiers and freshness moved into SQLite.** They cost 0 tokens and can't drift. A company that ghosts two applications turns yellow by itself.
+- **The 1am and 6am runs merge into one sweep**, since the reason for splitting them was gone.
+- **Two-pass materials:** v1, then a grader sub-agent posing as the company's ATS, then v2. Every line cites a JD sentence and a profile fact, and code checks both quotes exist.
+- **A preview:** the LaTeX resume, a gaps-to-study list, v2 with citations, and v1 with the grader's notes.
+- **Cover letters from seeds.** You type three rough phrases and it writes around them.
+- **A resettable demo** with a fictional user.
+
+#### 0.4.1 Runs by itself (December 16)
+- **Scheduler scripts** (Task Scheduler and cron) with a log per run.
+- **Unattended runs open Chrome** and verify in a real browser, because many ATS pages refuse a plain fetch.
+- **Python 3.8 and 3.9 work again.**
+- **The quick start was rewritten**, every step in order.
+
+#### 0.4.2 Resumes you'd actually send (December 17 to 18)
 
 *New*
 - **Quick hand-tailoring.** In the resume preview, click a missing keyword to put it in, or an included one to take it out, then press Quick recompile. One small, cheap model call edits only those lines (about 10 to 30 seconds), with no second grading round to argue with your call.
@@ -280,42 +363,6 @@ Every change below was tried on real builds for real job postings before it ship
 - A lead must have a rendered employer page with an Apply control before it's stored.
 
 *Under the hood:* materials went from 10 model calls to 5 (7 with v3), about half the tokens, at roughly $1 to $1.50 a build API-equivalent. Two bugs were caught by our own tests before anyone saw a broken resume: a database stage the v3 round would have crashed on, and a prompt an edit had swallowed.
-
-**0.4.1** Daily-run tools.
-- `tools/schedule`: Task Scheduler and cron scripts for an unattended morning sweep, with a log per run.
-- Unattended runs open Chrome and verify postings in a real browser (`--chrome`), because many ATS pages return 404 or 410 to a plain fetch while working fine for a person.
-- Exa and Claude in Chrome are pre-approved in the onboarding allow-list.
-- Python 3.8 and 3.9 work again (`db/db.py` used `str | None` hints).
-- Quick start rewritten: every install, connector and command, in order.
-
-**0.4.0** (preview)
-- **SQLite backend:**
-  - `db/schema.sql` plus `db/db.py` replace markdown parsing.
-  - Company aliases, auto-yellow for ghosting, milestones.
-  - Dashboard clicks write the DB directly.
-- **Two-pass materials:** v1 → a grader sub-agent simulating the company's ATS → v2. Every line carries a JD citation and a profile citation, and code verifies both.
-- **Materials preview:**
-  - the full LaTeX document
-  - gaps → learning list
-  - v2 with linked citations
-  - v1 with the grader's notes
-- **Cover letters from seeds:** you type three rough phrases and it writes around them. This replaces 0.3's "outline only" rule.
-- **One combined `/sweep`** replaces the 1am and 6am passes.
-- **A resettable demo** for showing it off.
-
-**0.3.4** Local dashboard: Today list, JD-first leads, kill buttons, calendar, points. "Build materials" runs right away when Claude Code is installed.
-
-<details>
-<summary>0.1.0 to 0.3.3</summary>
-
-- **0.3.3:** Rippling adapter for `board_poller`. No posting dates are ever invented, and a test enforces that.
-- **0.3.2:** Every application folder saves `jd.md` first. Resume text is copied only from sources that reached a real interview.
-- **0.3.1:** Search moved into subagent batches. Context window, token budget and rate limit are now reported as three different failures.
-- **0.3.0:** `event-finder` (WIP), the `email-check` skill (with a Promotions-tab pass), `board_poller`, and karma tiers for sources.
-- **0.2.0:** Optional email connector, read and draft only. It never sends.
-- **0.1.1:** Setup no longer asks for a street address. Salary bands are ranked by how winnable the role is.
-- **0.1.0:** Initial release.
-</details>
 
 ## More
 
