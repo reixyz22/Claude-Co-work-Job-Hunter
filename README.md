@@ -262,8 +262,9 @@ Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
 - **177 tailored resumes** typeset in LaTeX.
 - **192 backup snapshots** taken before risky edits.
 - **The kill log grew from 40 KB to 831 KB** before it was replaced by a database table. That is the whole story of 0.4.0.
+- **Second-most audience votes (17)** at a public project fair on December 15, and 4.18 out of 5 for usefulness, 0.02 behind third.
 
-Each version below was earned by a miss: something went wrong in a real search, and the fix became a rule, then a script, then code. Newest is last; [jump to 0.4.2](#042-resumes-youd-actually-send-december-17-to-18).
+Each version below was earned by a miss: something went wrong in a real search, and the fix became a rule, then a script, then code. Small steps count too: the day resumes got a grade and the day that grade went up are both on this list. Newest is last; [jump to the latest](#049-polish-december-18).
 
 #### 0.0 The seed (March to May)
 - **It started as a question** in a normal chat: how to search Chicago jobs without the ghost listings. *"builtin is a scam site… it's ghost city."*
@@ -324,7 +325,7 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **The freshness band settled.** 0 to 14 days is fine, 15 to 30 only with a stated close date. *"128 isn't a few days over- it's redic."*
 - **`killcheck.sh`**: a grep script replaces the model reading the kill log, the last step before SQL.
 
-#### 0.4.0 Rules in SQL (December 15)
+#### 0.4.0 Rules in SQL, and resumes get a grade (December 15)
 - **The audit:** the skills were three generations of rules stacked on each other, about 30K tokens read before any work started.
 - **Kill checks, dedupe, ghost tracking, company tiers and freshness moved into SQLite.** They cost 0 tokens and can't drift. A company that ghosts two applications turns yellow by itself.
 - **The 1am and 6am runs merge into one sweep**, since the reason for splitting them was gone.
@@ -332,6 +333,7 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **A preview:** the LaTeX resume, a gaps-to-study list, v2 with citations, and v1 with the grader's notes.
 - **Cover letters from seeds.** You type three rough phrases and it writes around them.
 - **A resettable demo** with a fictional user.
+- **Shown at a public project fair the same day** with a printed poster, marketing pages and a refreshed README. It took the second-most audience votes.
 
 #### 0.4.1 Runs by itself (December 16)
 - **Scheduler scripts** (Task Scheduler and cron) with a log per run.
@@ -339,30 +341,56 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **Python 3.8 and 3.9 work again.**
 - **The quick start was rewritten**, every step in order.
 
-#### 0.4.2 Resumes you'd actually send (December 17 to 18)
+#### 0.4.2 Only pages you can apply on (December 17)
+- **A lead needs a rendered employer page with an Apply button**, opened in Chrome. Search tools still find candidates and read job descriptions, but they no longer decide what's live.
+- **A run without Chrome says so** in the brief instead of quietly falling back.
+- **Today notes expire** on their own date.
+- **Checklist items take a comment** that asks Claude about that step and shows the answer inline.
 
-*New*
-- **Quick hand-tailoring.** In the resume preview, click a missing keyword to put it in, or an included one to take it out, then press Quick recompile. One small, cheap model call edits only those lines (about 10 to 30 seconds), with no second grading round to argue with your call.
-- **A final v3 round, only when needed.** If the best draft still grades under 85, one last rewrite applies every note the profile can back. There is never a v4. The version that ships is the best-graded one that fits on one page, so a worse rewrite can never replace a better one.
-- **"The provider doesn't matter."** If the job asks for Codex and you use Claude Code, or AWS when you've built on Google Cloud, the resume uses the job's word. A keyword stays off only for a real reason: a language you've never used, a years or degree requirement, or a claim your profile rules out.
-- **Company values count.** Words like *empathy* or *transparency* from the posting's values section are cheap points a reader notices. The writer picks the two or three your real work shows, never all of them.
-- **Flex skills, counted.** A tool you could learn in an afternoon (Looker, LangChain, GitHub Actions) can go in the Skills line, up to 4 per resume. The preview shows how many are used, and each one lands on your study list for that screen.
-- **Study tab: what job descriptions keep asking for.** A running tally of tools across all your saved postings that your profile doesn't cover yet, most-asked first, with recent activity.
-- **Day one never ends at zero.** A new workspace keeps searching with fresh queries until it has 5 verified leads, up to 3 extra rounds.
-- **Full job descriptions.** The sweep now saves the posting's whole text from the employer's own page, including overview and values, not only the requirements. `jh.py jd <id> <file>` replaces one by hand.
-- **Built leads come first** on the Today tab, since asking for materials means you meant to apply.
-- Today notes expire on their own; checklist items take a comment.
+#### 0.4.3 Full-page resumes from a gold star (December 18, morning)
+- **Builds start from a gold star**: a resume a human reviewed and sent. Before this, the writer worked from the profile alone and pages came out three-quarters full.
+- **Code checks the page as printed**: one page, at least 85% full, nothing past the margin, no instruction text leaking onto the resume, and every citation real.
+- **Honest labels.** Anything still failing says "Not ready to send" instead of scoring as an improvement.
 
-*Fixed*
-- A rebuild that fails (for example on a usage limit) keeps the last good resume instead of wiping it.
-- Job titles sit right under their employer, without a paragraph gap.
-- A word left alone on the last line of a bullet is shortened automatically, and no longer marks the resume "not ready".
-- A Skills line missing its label gets one from code, not another model round.
-- A quick edit can't drop anything you didn't untick, or copy a line's header into the bullet.
-- The dashboard server no longer keeps running stale code when a file is saved mid-restart.
-- A lead must have a rendered employer page with an Apply control before it's stored.
+#### 0.4.4 Text stays on the paper (December 18, morning)
+- **Fixed: the last lines were printing below the bottom of the paper.** LaTeX reported one page while text was cut off. Overflow now becomes a real page 2, which the checks catch.
+- **Code trims the weakest project bullet** when a page runs a line or two over, with no model call.
+- **Calls got 10 times lighter:** about 5K tokens of context each instead of 50K.
+- **Every build reports its calls and tokens** in the preview.
 
-*Under the hood:* materials went from 10 model calls to 5 (7 with v3), about half the tokens, at roughly $1 to $1.50 a build API-equivalent. Two bugs were caught by our own tests before anyone saw a broken resume: a database stage the v3 round would have crashed on, and a prompt an edit had swallowed.
+#### 0.4.5 Lean rebuild (December 18, midday)
+- **Half the model calls:** 10 down to 5, and about half the tokens.
+- **A cheap call lists the ATS keywords** from the job description first. The resume is written to them under a character budget that code measures.
+- **A free keyword score** (Jobscan-style weighted coverage) sits beside the grader's score and can't drift.
+- **Study tab tally:** the tools your saved job descriptions keep asking for that your profile doesn't cover yet.
+- **Day one never ends at zero.** A new workspace keeps searching until it has 5 verified leads.
+- **Built leads come first** on Today.
+- **Fixed:** the dashboard no longer runs stale code after a save during a restart.
+
+#### 0.4.6 The grade goes up (December 18, afternoon)
+- **A final v3 round** runs only when the best draft grades under 85, and applies every note the profile can back. There is never a v4.
+- **The best-graded version that fits one page ships**, so a worse rewrite can never replace a better one.
+- **A failed rebuild keeps the last good resume** instead of wiping it.
+- **A word alone on the last line of a bullet** is spotted in the PDF and shortened by one cheap call.
+- **Caught in our own test before it shipped:** the database would have rejected the v3 stage and crashed every build that reached it.
+
+#### 0.4.7 Common sense (December 18, afternoon)
+- **The provider doesn't matter.** If the job says Codex and you use Claude Code, or AWS when you've built on Google Cloud, the resume uses the job's word.
+- **A keyword stays off only for a real reason:** a language you've never used, a years or degree requirement, or a claim your profile rules out.
+- **Flex skills, counted.** Up to 4 tools you could learn in an afternoon, each one put on your study list for that screen.
+- **Code adds a missing Skills label** instead of spending a model round on it.
+
+#### 0.4.8 Hand-tailoring (December 18, afternoon)
+- **Click to tailor.** In the preview, click a missing keyword to put it in or an included one to take it out, then press Quick recompile. One small call, about 10 to 30 seconds, and no grader round to argue with your call.
+- **Company values count.** The writer uses the two or three of a company's stated values (empathy, transparency) that your real work shows.
+- **Full job descriptions.** The sweep saves the whole posting from the employer's page, overview and values included. `jh.py jd <id> <file>` replaces one by hand.
+
+#### 0.4.9 Polish (December 18)
+- **Job titles sit right under their employer**, without a paragraph gap.
+- **A quick edit can't drop** anything you didn't untick, or copy a line's header into a bullet.
+- **A ticked grader note** ("framework named: LangChain, PyTorch") becomes the tool it names, never the note's own words.
+- **A lone last word is fixed when possible** and no longer blocks a resume as "not ready".
+- **This changelog**, mined from a year of sessions.
 
 ## More
 
