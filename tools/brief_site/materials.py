@@ -186,7 +186,9 @@ left points on the table by judging which notes "fit". Stop judging:
 - Only "gaps" (years, degrees, employers the candidate never had) stay off the page.
   Never invent an employer, title, date, degree, metric or a tool the profile never shows.
 
-Each line below ends with one word alone on its last printed line, which wastes a
+"""
+
+CHAD = """Each line below ends with one word alone on its last printed line, which wastes a
 line and looks careless. Shorten each by 3 to 6 words. Keep every keyword, fact and number.
 <<<
 {lines}
