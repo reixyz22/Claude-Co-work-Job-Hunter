@@ -694,7 +694,8 @@ def main():
         return
     if _RESTART["now"]:
         srv.server_close()
-        args = [x for x in sys.argv if x != "--no-open"] + ["--no-open"]
+        # argv[0] is relative when the .bat launches it from the workspace; cwd=HERE would double it
+        args = [os.path.abspath(__file__)] + [x for x in sys.argv[1:] if x != "--no-open"] + ["--no-open"]
         print("server code changed -- restarting with the new version")
         subprocess.Popen([sys.executable] + args, cwd=HERE)
         sys.exit(0)

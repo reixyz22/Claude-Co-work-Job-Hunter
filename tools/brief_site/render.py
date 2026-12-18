@@ -209,3 +209,30 @@ def render(job_id, lines, profile, tight=False):
     shutil.rmtree(work, ignore_errors=True)
     layout["chads"] = chads(dest)
     return str(dest), eng, pages, layout
+
+
+def letter(job_id, text, profile):
+    """Write <db>-pdfs/<job_id>-letter.pdf: the resume's name and contact over the letter's
+    paragraphs. pdflatex only. Returns the path or raises."""
+    if not shutil.which("pdflatex"):
+        raise RuntimeError("no PDF renderer for letters: install MiKTeX (pdflatex)")
+    h = header(profile)
+    body = "\n\n".join(r" \\ ".join(_tex(x.strip()) for x in p.splitlines() if x.strip())
+                         for p in re.split(r"\n\s*\n", text.strip()))
+    tex = "\n".join([r"\documentclass[11pt]{article}", r"\usepackage[margin=1in]{geometry}",
+                      r"\usepackage{hyperref}", r"\pagestyle{empty}", r"\setlength{\parindent}{0pt}",
+                      r"\setlength{\parskip}{1em}", r"\begin{document}",
+                      rf"{{\Large\bfseries {_tex((h['name'] or ['Name'])[0])}}}\\",
+                      r" \textbar{} ".join(_tex(x) for x in h["contact"]), "", r"\today", "", body, r"\end{document}"])
+    OUT = out_dir()
+    OUT.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="letter-"))
+    (work / "letter.tex").write_text(tex, encoding="utf-8")
+    r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "letter.tex"],
+                       cwd=work, capture_output=True, text=True, errors="replace", timeout=180)
+    if r.returncode != 0 or not (work / "letter.pdf").exists():
+        raise RuntimeError("pdflatex failed on the letter: " + r.stdout[-400:])
+    dest = OUT / f"{job_id}-letter.pdf"
+    shutil.copy(work / "letter.pdf", dest)
+    shutil.rmtree(work, ignore_errors=True)
+    return dest

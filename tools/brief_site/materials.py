@@ -467,7 +467,7 @@ def problems(body):
         over = max(1, round((f - 1) * 53) + 1 if f > 1 else round(f * 53) + (pdf["pages"] - 2) * 53)
         out.append(f"runs onto page {pdf['pages']} by about {over} printed lines: cut that much, "
                    "weakest project bullets first, and add nothing")
-    elif fill is not None and fill < 0.85:
+    elif fill is not None and fill < 0.75:          # 80%+ reads as a full page; only a real gap is flagged
         out.append(f"fills only {round(fill * 100)}% of the page, about {round((0.95 - fill) * 53)} printed "
                    "lines short: add bullets from real work")
     wide = [w for w in pdf.get("overfull") or [] if w > 2]
@@ -720,8 +720,8 @@ def _slug(s):
 
 
 def export(job_id, body, cfg):
-    """Copy the shipped PDF into a folder a person can find: <applications>/
-    <company>-<role>-<date>/<First_Last>_<Role>_Resume.pdf. The numbered PDF stays the backend's copy."""
+    """Copy the shipped PDF (and the cover letter's, once written) into a folder a person can find:
+    <applications>/<company>-<role>-<date>/<First_Last>_<Role>_Resume.pdf. The numbered PDF stays the backend's copy."""
     import render
     src = render.out_dir() / f"{job_id}.pdf"
     job = db.get_job(job_id)
@@ -733,7 +733,10 @@ def export(job_id, body, cfg):
     folder = root / (body.get("export_dir") or f'{_slug(job["company"])}-{_slug(role)}-{time.strftime("%Y-%m-%d")}')
     folder.mkdir(parents=True, exist_ok=True)
     name = "_".join(w for w in re.split(r"\W+", (render.header(profile_text(cfg)).get("name") or ["Resume"])[0]) if w)
-    shutil.copyfile(src, folder / f'{name}_{"_".join(w.capitalize() if w.islower() else w for w in re.split(r"[^A-Za-z0-9+#]+", role) if w)}_Resume.pdf')
+    stem = f'{name}_{"_".join(w.capitalize() if w.islower() else w for w in re.split(r"[^A-Za-z0-9+#]+", role) if w)}'
+    shutil.copyfile(src, folder / f"{stem}_Resume.pdf")
+    if (render.out_dir() / f"{job_id}-letter.pdf").exists():
+        shutil.copyfile(render.out_dir() / f"{job_id}-letter.pdf", folder / f"{stem}_Cover_Letter.pdf")
     body["export_dir"] = folder.name
     return folder
 
@@ -759,5 +762,12 @@ def cover_letter(job_id, seeds, cfg):
     text = call(COVER.format(title=job["title"], company=job["company"], jd=job.get("jd") or "",
                              profile=profile_text(cfg), seeds="\n".join(f"- {x}" for x in seeds if x.strip())), cfg).strip()
     body["cover_letter"] = {"seeds": seeds, "text": text, "engine": engine(cfg)}
+    import render
+    try:
+        render.letter(job_id, text, profile_text(cfg))
+        body["cover_letter"].pop("pdf_error", None)
+    except Exception as e:  # noqa: BLE001 -- the text is still good without a PDF
+        body["cover_letter"]["pdf_error"] = str(e)[:300]
+    export(job_id, body, cfg)
     db.set_materials(job_id, m.get("stage") or "ready", body)
     return body["cover_letter"]
