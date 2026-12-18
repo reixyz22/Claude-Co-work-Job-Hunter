@@ -405,6 +405,15 @@ def _run(job_id, cfg):
             bad = check()
         if (body.get("pdf") or {}).get("pages", 1) > 1 and trim(job_id, body, profile):
             bad = check()                                   # a few lines over: code trims, then one more look
+        if bad and all(b.startswith("picture check") for b in bad):
+            # One more round reserved for what only the picture test sees (dangling words);
+            # the two rounds above are usually spent on page length.
+            note = {"notes": [{"severity": "red", "fix": b} for b in bad]}
+            body["v2"] = {"lines": write(FIX.format(grade=json.dumps(note, indent=1), lines=_lines_txt(body["v2"]["lines"])))}
+            try_render(job_id, body, profile)
+            if (body.get("pdf") or {}).get("pages", 1) > 1:
+                trim(job_id, body, profile)
+            bad = check()
         body["problems"] = bad
         pdf = body.get("pdf") or {}
         body["grade_v2"] = grade(body["v2"]["lines"], f"LAYOUT: {pdf.get('pages')} page(s), "
