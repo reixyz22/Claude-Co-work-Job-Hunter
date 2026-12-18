@@ -100,10 +100,11 @@ def to_tex(lines, profile, tight=False):
     contact = "".join(r" \textbar{} " + _tex(x) for x in h["contact"])
     head = _tex((h["name"] or ["Name"])[0]) + (rf"{{\normalsize\mdseries{{}}{contact}}}" if contact else "")
     order, lines = _sections(lines, profile)
-    t = [r"\documentclass[margin,line]{resume}", r"\usepackage{hyperref}", r"\begin{document}",
+    # no hyperref: nothing here is a link, and its /OpenAction reads as "active content" to strict ATS uploads
+    t = [r"\documentclass[margin,line]{resume}", r"\begin{document}",
          rf"\name{{\large {head}}}", r"\begin{resume}"]
     if tight:                       # last resort for a line or two over: less air between sections
-        t.insert(3, r"\sectionskip=2ex plus .5ex minus .2ex")
+        t.insert(2, r"\sectionskip=2ex plus .5ex minus .2ex")
     for sec in order:
         t.append(rf"\section{{\mysidestyle {_tex(TITLES.get(sec, sec))}}}")
         if sec == "Skills":
@@ -220,7 +221,7 @@ def letter(job_id, text, profile):
     body = "\n\n".join(r" \\ ".join(_tex(x.strip()) for x in p.splitlines() if x.strip())
                          for p in re.split(r"\n\s*\n", text.strip()))
     tex = "\n".join([r"\documentclass[11pt]{article}", r"\usepackage[margin=1in]{geometry}",
-                      r"\usepackage{hyperref}", r"\pagestyle{empty}", r"\setlength{\parindent}{0pt}",
+                      r"\pagestyle{empty}", r"\setlength{\parindent}{0pt}",
                       r"\setlength{\parskip}{1em}", r"\begin{document}",
                       rf"{{\Large\bfseries {_tex((h['name'] or ['Name'])[0])}}}\\",
                       r" \textbar{} ".join(_tex(x) for x in h["contact"]), "", r"\today", "", body, r"\end{document}"])

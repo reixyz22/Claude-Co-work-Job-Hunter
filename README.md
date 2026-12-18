@@ -392,6 +392,7 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **Cover letters become PDFs** under the same name and contact header, saved next to the resume.
 - **An 80% page passes.** The "not ready" warning now fires only under 75%. A nearly full page reads as full, and the old cutoff scared people over nothing.
 - **Fixed: the dashboard died after updating itself.** Started from its shortcut, it restarted from the wrong folder and couldn't find its own code.
+- **Fixed: one employer's upload refused the PDF as "active content".** There wasn't a single link in it. LaTeX's link package had added an open-the-page instruction. Nothing used the package, so it's gone, and the PDFs carry no actions at all.
 - **Fixed: the Study tab's gap count called a function that was never written**, which breaks it once any resume is finished.
 
 ## More
