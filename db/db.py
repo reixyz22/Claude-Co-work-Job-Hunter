@@ -187,6 +187,12 @@ def get_job(job_id: int) -> dict | None:
     return dict(row) if row else None
 
 
+def set_jd(job_id: int, jd: str) -> None:
+    """Replace a job's saved description, e.g. when the posting shows more than the sweep saved."""
+    with connect() as con:
+        con.execute("UPDATE jobs SET jd = ? WHERE id = ?", (jd, job_id))
+
+
 # --- materials ------------------------------------------------------------
 
 def set_materials(job_id: int, stage: str, body: dict | None = None) -> None:

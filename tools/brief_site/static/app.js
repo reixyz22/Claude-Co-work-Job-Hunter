@@ -705,7 +705,7 @@ async function openPreview(jid, startView, startLine){
   let d=await get("materials/"+jid);
   if(!d||!d.materials||!d.materials.body){ toast("<b>!</b> No materials yet"); return; }
   const J=d.job, jd=(J.jd||"").replace(/\*\*/g,""), prof=d.profile||"";
-  let B=d.materials.body, F=B.final||"v2", view=startView||"doc", active=startLine||null, pdfBust=Date.now(), tried=false;
+  let B=d.materials.body, F=B.final||"v2", gapList=[], tune={add:new Set(), remove:new Set()}, view=startView||"doc", active=startLine||null, pdfBust=Date.now(), tried=false;
   const ov=el("div","pv"); ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
   const box=el("div","pvbox"); ov.appendChild(box);
   document.addEventListener("keydown", function k(e){ if(e.key==="Escape"){ ov.remove(); document.removeEventListener("keydown",k);} });
@@ -724,12 +724,16 @@ async function openPreview(jid, startView, startLine){
   }
   function gaps(){
     const m1=(B.grade_v1||{}).missing||[], m2=(B["grade_"+F]||{}).missing||[];
-    const all=[...new Set([...m1,...m2])];
+    const all=gapList=[...new Set([...m1,...m2])];
     if(!all.length) return "";
+    const n=tune.add.size+tune.remove.size;
     return `<div class="pvgaps"><h4>Gaps → learning list</h4>
-      <p>Keywords the screener wanted. Never claimed on the resume; study these if this one lands a screen.</p>
-      ${all.map(g=>`<div class="gap${m2.includes(g)?" open":""}"><span>${m2.includes(g)?"○":"✓"}</span>${esc(g)}
-        <small>${m2.includes(g)?"still missing in "+F:"added by "+F}</small></div>`).join("")}</div>`;
+      <p>Keywords the screener wanted. Click a yellow one to put it in, a green one to take it out, then recompile: one quick Haiku edit, no grader round.</p>
+      ${all.map((g,i)=>{ const miss=m2.includes(g), want=tune.add.has(g), drop=tune.remove.has(g);
+        return `<div class="gap tg${miss?" open":""}${want?" want":""}${drop?" drop":""}" data-i="${i}" title="${miss?"click: put it in":"click: take it out"}">
+          <span>${want?"＋":drop?"−":miss?"○":"✓"}</span>${esc(g)}
+          <small>${want?"will put in":drop?"will take out":miss?"still missing in "+F:"added by "+F}</small></div>`; }).join("")}
+      ${n?`<div class="pvtune"><button class="kgo tunego">Quick recompile · +${tune.add.size} −${tune.remove.size}</button><span class="pvtstat"></span></div>`:""}</div>`;
   }
   function draw(){
     const ver = view==="grade" ? "v1" : F;
@@ -779,6 +783,15 @@ async function openPreview(jid, startView, startLine){
     box.querySelectorAll(".pvtog button").forEach(b=>b.onclick=()=>{ view=b.dataset.v; active=null; draw(); });
     box.querySelectorAll(".pvl").forEach(n=>n.onclick=()=>{ active=n.dataset.id; draw();
       box.querySelectorAll("mark.on").forEach(m=>m.scrollIntoView({block:"center",behavior:"smooth"})); });
+    box.querySelectorAll(".gap.tg").forEach(n=>n.onclick=()=>{ const g=gapList[+n.dataset.i];
+      const set=n.classList.contains("open")?tune.add:tune.remove; set.has(g)?set.delete(g):set.add(g); draw(); });
+    const tg=box.querySelector(".tunego");
+    if(tg) tg.onclick=async()=>{
+      tg.disabled=true; box.querySelector(".pvtstat").textContent=" Recompiling… (about 30 seconds)";
+      const r=await post("tune",{id:J.id, add:[...tune.add], remove:[...tune.remove]});
+      if(r&&r.ok){ B=r.body; F=B.final||"v2"; tune={add:new Set(), remove:new Set()}; pdfBust=Date.now(); draw(); toast("<b>✓</b> Recompiled with your picks."); }
+      else { tg.disabled=false; box.querySelector(".pvtstat").textContent=" "+((r&&r.error)||"failed"); }
+    };
     const go=box.querySelector(".pvseed .kgo");
     if(go) go.onclick=async()=>{
       const seeds=[...box.querySelectorAll(".pvseed input")].map(i=>i.value.trim()).filter(Boolean);

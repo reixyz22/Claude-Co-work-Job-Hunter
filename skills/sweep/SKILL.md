@@ -84,7 +84,10 @@ For each candidate that is not blocked, decide from the rendered page:
 - **Aggregator only, employer page not found?** Kill: `aggregator`.
 - Staffing mills, scams and the profile's "Never" list are kills: `scam` or `blocked`.
 
-Copy the requirements and responsibilities of each survivor verbatim; that is the `jd`.
+Copy each survivor's full posting text verbatim from the employer's own page (or its ATS
+API, e.g. Greenhouse `?content=true`): overview, responsibilities, requirements, and the
+company's values and culture. Leave out only EEO, benefits and legal boilerplate. Never
+summarize or condense it; that is the `jd`, and the materials build reads nothing else.
 
 **Zero check:** if fewer than 3 survivors come from 20 or more candidates, something is
 off. Re-open the 5 most promising kills yourself before accepting the result, and say

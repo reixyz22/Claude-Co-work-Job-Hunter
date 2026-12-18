@@ -157,6 +157,10 @@ def main(a):
         for J in db.all_jobs():
             if q in f"{J['company']} {J['title']}".lower():
                 print(f"{J['id']:>4}  {J['company']} | {J['title']} | applied {J.get('applied_at') or '-'} | {J.get('status') or '-'}")
+    elif cmd == "jd":
+        # py jh.py jd <id> <file> : replace a job's saved description with the file's text
+        db.set_jd(int(a[1]), Path(a[2]).read_text(encoding="utf-8"))
+        print("jd saved for", a[1])
     elif cmd == "applied":
         db.mark_applied(int(a[1]))
         print("applied", a[1])
@@ -166,7 +170,7 @@ def main(a):
     elif cmd == "seed-inbox":
         seed_inbox()
     else:
-        print("py jh.py context | poll | add leads.json | kill kills.json | leads [n] | build <job id> | find <text> | applied <id> | status <id> pending|screener|rejected | seed-inbox")
+        print("py jh.py context | poll | add leads.json | kill kills.json | leads [n] | build <job id> | jd <id> <file> | find <text> | applied <id> | status <id> pending|screener|rejected | seed-inbox")
 
 
 SPAM = [

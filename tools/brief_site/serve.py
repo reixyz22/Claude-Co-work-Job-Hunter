@@ -312,6 +312,16 @@ class Handler(SimpleHTTPRequestHandler):
             materials_mod.start(D.job_id(key), cfg())
             reqs, st = D.builds()
             return self._json({"ok": True, "buildreqs": reqs, "status": st, "pending": 0})
+        if p == "/api/tune":
+            jid = int(body.get("id") or 0)
+            pick = lambda k: [str(x)[:80] for x in (body.get(k) or []) if str(x).strip()][:20]
+            if not (pick("add") or pick("remove")):
+                return self._json({"error": "tick something to put in or take out"}, 400)
+            try:
+                b = materials_mod.quick_tune(jid, pick("add"), pick("remove"), cfg())
+            except Exception as e:   # noqa: BLE001
+                return self._json({"error": str(e)[:300]}, 500)
+            return self._json({"ok": True, "body": b})
         if p == "/api/render":
             jid = int(body.get("id") or 0)
             m = DBMODE.db.get_materials(jid) or {}

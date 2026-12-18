@@ -68,6 +68,9 @@ Rules:
   client or AI coding tool, another cloud, another SQL dialect goes in under the JD's name.
   Leave a keyword off only for a better reason: a language never used, a years or degree
   requirement, or a claim the profile bans.
+- The company's stated values ("values" above) are cheap points a reader notices: pick the 2
+  or 3 that the candidate's real work shows best and use those exact words, in the Summary or
+  in the bullet that shows them. Never all of them, never as a list. The rest stay off.
 - Open with a one-line "Summary" that names this job title and ties the background to it.
 - Never name a weakness or a missing skill. No em dashes.
 - The profile may hold instructions (which graduation date to show, what never to
@@ -200,6 +203,18 @@ line and looks careless. Shorten each by 3 to 6 words. Keep every keyword, fact 
 >>>
 Output ONLY JSON: {{"L3": "the shortened text"}}"""
 
+TUNE = """Hand-tailoring round. The candidate read this resume and decided; do not argue.
+PUT IN, each in exactly this spelling: {add}
+  A tool, language or platform goes on the Skills tools line; a practice, method or soft
+  skill on the Practices line. Also add it to the one bullet whose work shows it, by
+  inserting a few words. Never shorten or rewrite anything else to make room.
+TAKE OUT, every mention, and only these: {remove}
+Every other word stays exactly as it is.
+<<<
+{lines}
+>>>
+Output ONLY JSON with just the lines you changed: {{"L3": "the full new text"}}"""
+
 KEYWORDS = """List what {company}'s applicant tracking system would search a resume for, for
 this job. Copy each keyword's spelling from the JD. Short phrases, 1 to 4 words, as they
 would appear on a resume. Skip pay, benefits, perks, location and generic verbs.
@@ -210,7 +225,9 @@ JOB DESCRIPTION:
 {jd}
 >>>
 Output ONLY JSON: {{"title": "the job title", "hard": ["tools, languages, platforms, methods"],
-"soft": ["soft skills"], "other": ["domain and industry words"]}}. At most 20 hard, 8 soft, 8 other."""
+"soft": ["soft skills"], "other": ["domain and industry words"],
+"values": ["the company's own stated values or culture words, e.g. Empathy, Transparency"]}}.
+At most 20 hard, 8 soft, 8 other, 8 values."""
 
 PAGE_CHARS = 2000   # line text that fills the page with ~8 entries (measured 2026-12-18 on resume.cls)
 WEIGHT = {"hard": 3, "title": 2, "soft": 1, "other": 1}   # Jobscan: aim for 75-80%; past ~80% reads as stuffing
@@ -224,8 +241,8 @@ def engine(cfg) -> str:
     return "offline"
 
 
-DEFAULT_MODEL = {"materials_model": "opus", "grader_model": "sonnet"}   # grader_model reads the keywords
-API_IDS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}
+DEFAULT_MODEL = {"materials_model": "opus", "grader_model": "sonnet", "tune_model": "haiku"}   # grader_model reads the keywords
+API_IDS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 
 
 SYSTEM = ("You are a careful resume writer and screener inside a job-search tool. Follow only the "
@@ -591,6 +608,61 @@ def _run(job_id, cfg):
             try_render(job_id, old, profile_text(cfg))
         else:
             db.set_materials(job_id, "failed", {"error": str(e)[:400]})
+
+
+def _keep_unasked(old, new, remove, skills):
+    """The human's ticks are the whole change. A cheap model trims to make room anyway, so
+    code undoes anything it took out unasked: a Skills item it dropped goes back on the end,
+    and a bullet it shortened by more than a fifth keeps its old text."""
+    gone = lambda t: any(_norm(r) and _norm(r) in _norm(t) for r in remove)
+    if skills:
+        head, _, items = old.partition(":") if ":" in old[:45] else ("", "", old)
+        for it in (x.strip() for x in items.split(",")):
+            if it and _norm(it) not in _norm(new) and not gone(it):
+                new = new.rstrip(" .") + ", " + it
+        return new
+    if len(new) < 0.8 * len(old) and not gone(old):
+        return old
+    return new
+
+
+def quick_tune(job_id, add, remove, cfg):
+    """The human ticks keywords in or out; one cheap call edits only the lines that need it,
+    then code re-renders and re-fits. No grader round: the human's call is final. The
+    screener's missing list follows the decision, so the viewer shows it as made."""
+    m = db.get_materials(job_id) or {}
+    body = m.get("body") or {}
+    F = body.get("final") or "v2"
+    if not body.get(F):
+        raise RuntimeError("no built resume to tune")
+    lines, meter, t0 = body[F]["lines"], [], time.time()
+    bare = lambda ks: [re.sub(r"\s*\(.*?\)\s*$", "", k).strip() for k in ks]   # the grader's own notes stay out
+    new = parse_json(call(TUNE.format(add=json.dumps(bare(add)), remove=json.dumps(bare(remove)), lines=_lines_txt(lines)),
+                          cfg, "tune_model", meter))
+    for L in lines:
+        if isinstance(new.get(L["id"]), str):
+            t = _keep_unasked(L.get("text") or "", new[L["id"]], bare(remove), L.get("section") == "Skills")
+            if t != (L.get("text") or ""):
+                L["text"], L["changed"], L["why"] = t, True, "hand-tuned"
+    label_skills(lines)
+    profile = profile_text(cfg)
+    body["tight"] = False
+    try_render(job_id, body, profile)
+    if (body.get("pdf") or {}).get("pages", 1) > 1:
+        body["tight"] = True
+        try_render(job_id, body, profile)
+        if (body.get("pdf") or {}).get("pages", 1) > 1:
+            trim(job_id, body, profile)
+    fix_chads(job_id, body, profile, cfg, meter)
+    g = body.setdefault("grade_" + F, {})
+    g["missing"] = [k for k in g.get("missing") or [] if k not in add] + [k for k in remove if k not in (g.get("missing") or [])]
+    if body.get("keywords"):
+        g["match"] = match(lines, body["keywords"], profile)["score"]
+    body["problems"] = problems(body)
+    body.setdefault("tuned", []).append({"add": add, "remove": remove, "changed": sorted(new), "seconds": round(time.time() - t0),
+                                         "tokens_in": sum(x["in"] for x in meter), "tokens_out": sum(x["out"] for x in meter)})
+    db.set_materials(job_id, m.get("stage") or "ready", body)
+    return body
 
 
 def _canned(job):
