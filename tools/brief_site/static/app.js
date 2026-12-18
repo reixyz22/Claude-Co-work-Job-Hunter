@@ -738,7 +738,7 @@ async function openPreview(jid, startView, startLine){
     const g1=(B.grade_v1||{}).score, g2=(B.grade_v2||{}).score;
     const unbacked=((B.v1||{}).lines||[]).filter(x=>!x.profile_ok).length;
     let h=`<div class="pvhead"><div><div class="pvt">${esc(J.company)} — ${esc(J.title)}</div>
-      <div class="pvs">${esc(G.screener||(B.grade_v2||{}).screener||"simulated ATS")} · engine: ${esc(B.engine||"?")}${B.seconds?` · ${B.seconds}s`:""}
+      <div class="pvs">${esc(G.screener||(B.grade_v2||{}).screener||"simulated ATS")} · engine: ${esc(B.engine||"?")}${B.seconds?` · ${B.seconds}s`:""}${B.usage?` · ${B.usage.calls} model calls, ${Math.round(B.usage.tokens_in/1000)}K tokens in`:""}
       ${B.pdf?` · PDF: ${esc(B.pdf.engine)}, ${B.pdf.pages} page${B.pdf.pages===1?"":"s"}`:""}</div></div>
       <div class="pvscore"><span class="sc ${g1<70?"bad":""}">v1 ${g1??"?"}</span><span class="arr">→</span><span class="sc good">v2 ${g2??"?"}</span></div>
       <div class="pvtog">${VIEWS.map(([k,l])=>`<button data-v="${k}" aria-pressed="${view===k}">${l}</button>`).join("")}</div>

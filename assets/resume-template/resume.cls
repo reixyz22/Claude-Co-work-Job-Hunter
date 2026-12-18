@@ -818,8 +818,10 @@
 \itemsep=0cm
 \parsep=0cm
 \topmargin -12mm
-%\textheight 265mm
-\textheight 275mm
+% Letter is 279.4mm tall; text starts 13.4mm down (1in + topmargin), so 253mm
+% leaves the same 13mm at the bottom. Taller runs text off the paper while
+% LaTeX still reports one page.
+\textheight 253mm
 
 \newenvironment{list1}{
   \begin{list}{\ding{113}}{%

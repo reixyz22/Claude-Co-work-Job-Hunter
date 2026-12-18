@@ -96,7 +96,9 @@ def _skill_tex(text):
 def to_tex(lines, profile):
     """One column, the author's gold-star layout: DeCorte's resume.cls with section titles in the margin."""
     h = header(profile)
-    head = r" \textbar{} ".join(_tex(x) for x in (h["name"] or ["Name"])[:1] + h["contact"])
+    # Name large, contact normal size: at \large a city + email + phone + link runs off the page.
+    contact = "".join(r" \textbar{} " + _tex(x) for x in h["contact"])
+    head = _tex((h["name"] or ["Name"])[0]) + (rf"{{\normalsize\mdseries{{}}{contact}}}" if contact else "")
     order, lines = _sections(lines, profile)
     t = [r"\documentclass[margin,line]{resume}", r"\usepackage{hyperref}", r"\begin{document}",
          rf"\name{{\large {head}}}", r"\begin{resume}"]
@@ -108,8 +110,9 @@ def to_tex(lines, profile):
         for role, meta, sub, items in _groups(lines, sec):
             if role:
                 style = r"\textsl" if sec == "Projects" else r"\textbf"     # project stack vs job dates
-                t.append(rf"\textbf{{{_tex(role)}}}" + (rf" \hfill {style}{{{_tex(meta)}}}" if meta else "")
-                         + r"{\parfillskip=0pt\par}")
+                # parfillskip=0 pushes the date flush right; without a date it would stretch the name.
+                t.append(rf"\textbf{{{_tex(role)}}}" + (rf" \hfill {style}{{{_tex(meta)}}}{{\parfillskip=0pt\par}}"
+                                                       if meta else r"\par"))
             if sub:
                 t.append(rf"\textsl{{{_tex(sub)}}}" + ("" if items else r"\par"))
             if items and role:
