@@ -295,7 +295,8 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **Karma moves from boards to the search queries themselves.** The 10 weakest are retired every week into a query graveyard. Design rule: search for rare tokens, filter on sentiment.
 - **Events, ranked by who's in the room,** with no drinking-centered events.
 - **Search runs in parallel subagents**, because the real limit was the context window, not the token bill.
-- **Every application folder saves the job description first.** New resumes may only borrow wording from versions that reached a real interview.
+- **Every application folder saves the job description first.**
+- **⭐ The gold star.** New resumes may only borrow wording from a gold star: a version a human reviewed that reached a real interview. *"plundering is fine but it should only be taken from gold star resumes."*
 - **"Never name a weakness"** on anything an employer reads.
 - **The first web page out of the chats.** *"these markdown files are difficult to read… compile it all into a portal."*
 - **The Rippling adapter** joins the poller.
@@ -347,8 +348,8 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **Today notes expire** on their own date.
 - **Checklist items take a comment** that asks Claude about that step and shows the answer inline.
 
-#### 0.4.3 ⭐ Full-page resumes from a gold star (December 18, morning)
-- **Builds start from a gold star** ⭐: a resume a human reviewed and sent. Before this, the writer worked from the profile alone and pages came out three-quarters full.
+#### 0.4.3 Every build starts from the gold star (December 18, morning)
+- **The gold star from 0.3.2 becomes the base of every build**, not just a source to borrow from. Before this, the writer worked from the profile alone and pages came out three-quarters full.
 - **Code checks the page as printed**: one page, at least 85% full, nothing past the margin, no instruction text leaking onto the resume, and every citation real.
 - **Honest labels.** Anything still failing says "Not ready to send" instead of scoring as an improvement.
 
