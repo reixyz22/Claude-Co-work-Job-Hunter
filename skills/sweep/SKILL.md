@@ -104,6 +104,20 @@ py jh.py add leads.json     # the database refuses repeats and reports blocked c
 py jh.py kill kills.json    # stored as killed, so the dashboard shows what was filtered and why
 ```
 
+## STEP 4.5: Ramp-up (a new workspace only)
+```bash
+py jh.py leads 10           # live leads now in the database
+```
+If it lists fewer than 5, this workspace is still warming up, and a first day that ends
+with "0 jobs found" is when people uninstall. Go round again before materials: STEP 2
+with a fresh set of queries (other titles the profile could hold, the remote version of
+each, adjacent roles, smaller employers and their own career pages; never a query
+already run this session), then STEP 3 and STEP 4. Repeat until `py jh.py leads 10`
+shows 5, at most 3 extra rounds. Every lead still has to pass STEP 3 in the browser:
+the bar does not drop to reach the number. If 5 is still out of reach, say so at the
+top of the brief, with what was tried and what the profile could widen. A workspace
+that already holds 5 live leads skips this step.
+
 ## STEP 5: Materials for the best lead
 ```bash
 py jh.py build <job id>   # v1 draft -> simulated ATS grade -> v2 -> PDF, about 3 minutes

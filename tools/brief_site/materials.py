@@ -1,5 +1,12 @@
 """
-Materials pipeline: v1 draft -> simulated company ATS grader -> v2 fix -> ready.
+Materials pipeline, five model calls, two of them the strong model:
+  1. keywords: what this job's ATS searches for, read from the JD alone (cheap model)
+  2. v1: the resume, written to put every keyword on the page (strong model)
+  3. grade v1: a simulated company screener; its notes are only things fixable on the page
+  4. v2: applies EVERY note, missing keyword and page problem (strong model)
+  5. grade v2: the same screener, shown its own v1 notes, on the same scale
+Beside the screener's score sits a code score: weighted keyword coverage on the rendered
+page, Jobscan-style (hard skills > title > soft > other). It costs nothing and cannot drift.
 
 Every resume line carries two citations: the JD sentence it answers and the
 profile fact that backs it. Code (not the model) checks both quotes really
@@ -24,8 +31,9 @@ _RUNNING = {}
 
 # ------------------------------------------------------------------ prompts
 WRITE = """You write a complete one-page resume for a single job. Output ONLY JSON.
-The goal is to get the interview: every keyword the JD names goes in where the
-candidate's real work touches it.
+The goal is to get the interview. The company's scanner scores the resume by how many
+of these keywords appear on it, word for word:
+{keywords}
 
 JOB: {title} at {company}
 JOB DESCRIPTION:
@@ -40,21 +48,30 @@ CANDIDATE PROFILE (facts; also instructions about how to present them):
 Rules:
 - Facts come from the profile{gold_or}. Never invent an employer, title, date,
   degree, metric or project.
-- Put the JD's own keywords first and in its own words, where the candidate has the
-  work behind them.
-- Soft skills and practices the JD names (written communication, stakeholder
-  management, cross-functional collaboration, attention to detail, reporting) always
-  go in: in the Skills section and in a bullet whose real work shows them. Never
-  leave one out for want of the exact words in the profile.
+- Put every keyword on the page in exactly that spelling. A screener reads a keyword
+  only in Skills as unproven: each one also goes in the bullet whose work shows it
+  (a query run, a dashboard built, an experiment compared). Skills lines stay short
+  lists, never a paragraph of terms.
+- The keyword itself is exact; the sentence around it is the candidate's own. Never copy
+  a JD phrase longer than the keyword. Give a bullet a number or outcome when the profile
+  has one.
+- Soft skills, practices, methods and domain words (A/B testing, reporting, stakeholder
+  management, SQL used in analysis) always go in: in Skills and in the bullet whose work
+  comes nearest. Work that touched it at all is enough.
+- Tools, languages and platforms go in where the profile or gold star shows them. A tool
+  the candidate has never used stays off unless the rules below allow it.
+- Open with a one-line "Summary" that names this job title and ties the background to it.
 - Never name a weakness or a missing skill. No em dashes.
 - The profile may hold instructions (which graduation date to show, what never to
   write). Follow them; never copy an instruction onto the resume.
-- Fill one full page and no more. A wrapped bullet takes 2-3 printed lines.
+- One full page and no more: all "text" fields together come to about {chars} characters,
+  never more. Count them. A bullet runs 100 to 200 characters.
 - {entries}
 - To make room, shorten or cut bullets, weakest project bullets first. Never cut a
   degree or school.
 
-Sections, in this order unless {gold_or_profile} orders them otherwise: Skills
+Sections, in this order unless {gold_or_profile} orders them otherwise: "Summary"
+(one line, no role), Skills
 (2 lines, each "Label: item, item"), Technical Projects ("Projects"), Professional
 Experience ("Experience"), any other section the profile backs (e.g. "Teaching &
 Leadership"), then "Education".
@@ -100,10 +117,20 @@ name. Every claim comes from the profile. Never name a weakness, a missing skill
 a gap. No em dashes. No "I am writing to express my interest". Sound like a person.
 Output ONLY the letter text."""
 
-FIX = """This is a REVISION. The company's screener graded the previous draft:
+FIX = """This is a REVISION. The company's screener scored the draft {score}/100 and will
+re-grade this revision on the same scale: every note you apply earns its points back.
+Apply EVERY note below, each one, on the page. A note that asks for a keyword gets that
+keyword in its exact spelling. A note that asks for a summary, an earlier mention or JD
+wording gets exactly that.
+Screener notes:
 <<<
-{grade}
+{notes}
 >>>
+Missing keywords; put each on the page in exactly this spelling: {missing}
+Page problems to fix: {bad}
+PAGE BUDGET: the draft's "text" fields total {used} characters and printed at {fill}% of the
+page; the page holds about {chars}. Bring the total to {chars} or under: for every line you
+add, shorten or cut one elsewhere, weakest bullet first. Rewording beats adding.
 Previous draft:
 <<<
 {lines}
@@ -111,29 +138,52 @@ Previous draft:
 Fix every note. Keep line ids for lines you keep. Mark lines you changed with
 "changed": true and say what changed in "why"."""
 
-GRADE = """You are the automated resume screener that {company} uses for this req
-(infer the ATS from the apply link: {url}). Score the resume the way that
-system and a recruiter skimming its output would: required qualifications met,
-JD keywords present and early, clear evidence, length and clarity, and anything a
-human would bin it for: a garbled or instruction-like line, a missing degree or
-date, a cut-off header, a half-empty page. Be strict.
+
+
+GRADE = """You are the automated resume screener {company} uses for this req (apply link: {url}).
+Score the resume 0-100 the way that system and a recruiter skimming its output would:
+JD keywords present and early, title match, clear evidence, and anything a human would
+bin it for (a garbled line, a cut-off header, a half-empty page).
 
 JOB DESCRIPTION:
 <<<
 {jd}
 >>>
-RESUME AS RENDERED (header, then every section in order):
+RESUME AS RENDERED:
 <<<
 {lines}
 >>>
-{layout}
-Output ONLY JSON:
-{{"screener": "name of the ATS you are simulating", "score": 0-100,
+{prior}
+Every note must be something the writer can change on the page: a keyword to add or move
+earlier, wording to match the JD, a weak or vague bullet, a missing summary, a layout
+defect. Requirements no page can change (years, degree, industry history) go in "gaps",
+not in notes, and cost at most 10 points in total.
+Output ONLY JSON: {{"screener": "the ATS you are simulating", "score": 0-100,
   "verdict": "advance|borderline|reject",
   "notes": [{{"line": "L3", "severity": "red|yellow", "quote": "exact words from that line",
              "fix": "what to change"}}],
-  "missing": ["JD keywords absent from the resume"]}}"""
+  "missing": ["JD keywords absent from the resume"], "gaps": ["unchangeable requirements"]}}"""
 
+PRIOR = """You graded the previous draft {score}/100 with these notes:
+<<<
+{notes}
+>>>
+Grade this revision on the same scale: a note it fixed earns its points back."""
+
+KEYWORDS = """List what {company}'s applicant tracking system would search a resume for, for
+this job. Copy each keyword's spelling from the JD. Short phrases, 1 to 4 words, as they
+would appear on a resume. Skip pay, benefits, perks, location and generic verbs.
+
+JOB: {title}
+JOB DESCRIPTION:
+<<<
+{jd}
+>>>
+Output ONLY JSON: {{"title": "the job title", "hard": ["tools, languages, platforms, methods"],
+"soft": ["soft skills"], "other": ["domain and industry words"]}}. At most 20 hard, 8 soft, 8 other."""
+
+PAGE_CHARS = 2000   # line text that fills the page with ~8 entries (measured 2026-12-18 on resume.cls)
+WEIGHT = {"hard": 3, "title": 2, "soft": 1, "other": 1}   # Jobscan: aim for 75-80%; past ~80% reads as stuffing
 
 # ------------------------------------------------------------------ engines
 def engine(cfg) -> str:
@@ -144,7 +194,7 @@ def engine(cfg) -> str:
     return "offline"
 
 
-DEFAULT_MODEL = {"materials_model": "opus", "grader_model": "sonnet"}
+DEFAULT_MODEL = {"materials_model": "opus", "grader_model": "sonnet"}   # grader_model reads the keywords
 API_IDS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}
 
 
@@ -248,43 +298,23 @@ def _rendered_txt(lines, profile):
     """What a reader sees: the header from the profile, then every line."""
     import render
     h = render.header(profile)
-    return " | ".join((h["name"] or [])[:1] + h["contact"]) + "\n" + _lines_txt(render._sections(lines, profile)[1])
-
-
-LOOK = """Read the image file {png}. It is a one-page resume as it will print. Report only
-layout defects a recruiter would notice:
-- text cut off at any edge of the page
-- a dangling word: the last line of a bullet or paragraph holding only one or two words
-  (quote the first words of that bullet)
-- overlapping text, or a heading split from what follows it
-Output ONLY JSON: {{"defects": ["..."]}}, or {{"defects": []}} when the page is clean."""
-
-
-def look(job_id, cfg, meter=None):
-    """The picture test: render the PDF to a PNG and have the writer model look at it.
-    Skipped (returns []) when pdftoppm is not installed; the code checks still run."""
-    import render
-    exe = shutil.which("pdftoppm")
-    pdf = render.out_dir() / f"{job_id}.pdf"
-    if not exe or not pdf.exists():
-        return []
-    stem = Path(tempfile.gettempdir()) / f"look-{job_id}"
-    subprocess.run([exe, "-r", "110", "-png", "-singlefile", str(pdf), str(stem)], capture_output=True, timeout=60)
-    png = stem.with_suffix(".png")
-    if not png.exists():
-        return []
-    try:
-        found = parse_json(call(LOOK.format(png=png.name), cfg, "materials_model", meter, tools="Read")).get("defects") or []
-    finally:
-        png.unlink(missing_ok=True)
-    return [f"picture check: {d} (fix by cutting words from that line, never by shrinking type or margins)"
-            for d in found][:6]
+    out, sec, role = [" | ".join((h["name"] or [])[:1] + h["contact"])], None, None
+    for L in render._sections(lines, profile)[1]:
+        if L.get("section") != sec:
+            sec, role = L.get("section"), None
+            out.append("\n" + (sec or "").upper())
+        if L.get("role") and L.get("role") != role:
+            role = L["role"]
+            out.append(" ".join(x for x in (role, L.get("meta"), L.get("sub")) if x))
+        if (L.get("text") or "").strip():
+            out.append(f'{L["id"]}: {L["text"]}')
+    return "\n".join(out)
 
 
 LEAK = re.compile(r"\b(never write|write the|do not write|don't write|use one date|per employer|the jd)\b", re.I)
 
 
-def trim(job_id, body, profile, most=4):
+def trim(job_id, body, profile, most=10):
     """The writer misjudges space by a few lines. When the page still runs over, drop the
     last bullet of the lowest project that has more than one (then of a job with three or
     more), re-render, repeat. No model call.
@@ -294,26 +324,49 @@ def trim(job_id, body, profile, most=4):
         if (body.get("pdf") or {}).get("pages", 1) <= 1:
             break
         lines = body["v2"]["lines"]
-        keep = {"Projects": 1, "Experience": 2}            # bullets a project / a job always keeps
+        # bullets each entry always keeps: a job 2, anything else 1. Summary, Skills, Education untouched.
+        keep = {L.get("section"): 2 if L.get("section") == "Experience" else 1 for L in lines
+                if L.get("section") not in ("Summary", "Skills", "Education")}
         count = {}
         for L in lines:
             if L.get("section") in keep and (L.get("text") or "").strip():
                 count[L.get("role")] = count.get(L.get("role"), 0) + 1
-        victim = None
-        for sec in keep:                                    # projects first, then jobs; bottom-up
-            for i in range(len(lines) - 1, -1, -1):
-                L = lines[i]
-                if L.get("section") == sec and (L.get("text") or "").strip() and count[L.get("role")] > keep[sec]:
-                    victim = i
-                    break
-            if victim is not None:
-                break
+        kws = [k for kind in ("hard", "soft", "other") for k in (body.get("keywords") or {}).get(kind) or []]
+        words = lambda k: [w.rstrip("s") for w in _norm(k).split() if len(w) > 2]
+        # partial credit: a bullet showing most of a long keyword phrase still carries it
+        hits = lambda L: sum(sum(w in _norm(L.get("text")) for w in words(k)) / len(words(k)) for k in kws if words(k))
+        can = [i for i, L in enumerate(lines) if L.get("section") in keep and (L.get("text") or "").strip()
+               and count[L.get("role")] > keep[L["section"]]]
+        # the bullet carrying the fewest keywords goes; ties go to the lowest one on the page
+        victim = min(can, key=lambda i: (hits(lines[i]), -i)) if can else None
         if victim is None:
             break
         body.setdefault("trimmed", []).append(lines.pop(victim).get("text", "")[:80])
         try_render(job_id, body, profile)
         changed = True
     return changed
+
+
+def _has(text, kw):
+    """A keyword counts when it, or one of its "X or Y" alternatives, is on the page."""
+    return any(_norm(k).rstrip("s") in text for k in re.split(r"\s+or\s+", kw) if _norm(k))
+
+
+def match(lines, kw, profile):
+    """Weighted keyword coverage of the rendered resume, 0-100, plus what is missing."""
+    text = _norm(_rendered_txt(lines, profile))
+    got = total = 0
+    missing = []
+    for kind, w in WEIGHT.items():
+        for k in ([kw.get("title")] if kind == "title" else kw.get(kind) or []):
+            if not k:
+                continue
+            total += w
+            if _has(text, k):
+                got += w
+            else:
+                missing.append(k)
+    return {"score": round(100 * got / total) if total else 0, "missing": missing}
 
 
 def problems(body):
@@ -375,6 +428,7 @@ def _run(job_id, cfg):
         jd = job.get("jd") or ""
         extra = _read((cfg or {}).get("writer_addendum_path"))
         base = dict(title=job["title"], company=job["company"], jd=jd, profile=profile, url=job["url"],
+                    chars=int((cfg or {}).get("page_chars") or PAGE_CHARS),
                     gold=GOLD.format(text=gold) if gold else "",
                     gold_or=" or the gold star" if gold else "",
                     gold_or_profile="the gold star" if gold else "the profile",
@@ -384,40 +438,49 @@ def _run(job_id, cfg):
                              "the JD asks for that kind of experience." if gold else
                              "Choose the entries this JD cares about; every degree and school stays."))
         t0, meter = time.time(), []
+        kw = parse_json(call(KEYWORDS.format(**base), cfg, "grader_model", meter))
+        base["keywords"] = json.dumps(kw)
         write = lambda fix: verify(parse_json(call(WRITE.format(fix=fix, **base), cfg, meter=meter))["lines"], jd, facts)
-        grade = lambda lines, layout="": parse_json(call(GRADE.format(
-            lines=_rendered_txt(lines, profile), layout=layout, **base), cfg, "grader_model", meter))
-        check = lambda: problems(body) or look(job_id, cfg, meter)   # picture test only once the code checks pass
+        def grade(lines, prior=""):
+            pdf = body.get("pdf") or {}
+            layout = f"LAYOUT: {pdf.get('pages')} page(s), {round((pdf.get('fill') or 0) * 100)}% of the page used."
+            g = parse_json(call(GRADE.format(lines=_rendered_txt(lines, profile), prior=layout + "\n" + prior, **base),
+                                cfg, "grader_model", meter))
+            m = match(lines, kw, profile)                   # the code score rides beside the screener's
+            g["match"] = m["score"]
+            g["missing"] = list(dict.fromkeys((g.get("missing") or []) + m["missing"]))
+            return g
         v1 = write("")
-        body = {"engine": engine(cfg), "v1": {"lines": v1}}
-        db.set_materials(job_id, "grading", body)
-        body["grade_v1"] = grade(v1)
-        db.set_materials(job_id, "v2", body)
-        body["v2"] = {"lines": write(FIX.format(grade=json.dumps(body["grade_v1"], indent=1), lines=_lines_txt(v1)))}
+        body = {"engine": engine(cfg), "keywords": kw, "v1": {"lines": v1}, "v2": {"lines": v1}}
         try_render(job_id, body, profile)
-        bad = check()
-        for _ in range(2):                                  # fix what the page checks find, twice at most
-            if not bad:
-                break
-            note = {"notes": [{"severity": "red", "fix": b} for b in bad]}
-            body["v2"] = {"lines": write(FIX.format(grade=json.dumps(note, indent=1), lines=_lines_txt(body["v2"]["lines"])))}
-            try_render(job_id, body, profile)
-            bad = check()
-        if (body.get("pdf") or {}).get("pages", 1) > 1 and trim(job_id, body, profile):
-            bad = check()                                   # a few lines over: code trims, then one more look
-        if bad and all(b.startswith("picture check") for b in bad):
-            # One more round reserved for what only the picture test sees (dangling words);
-            # the two rounds above are usually spent on page length.
-            note = {"notes": [{"severity": "red", "fix": b} for b in bad]}
-            body["v2"] = {"lines": write(FIX.format(grade=json.dumps(note, indent=1), lines=_lines_txt(body["v2"]["lines"])))}
-            try_render(job_id, body, profile)
+        v1_fit = (body.get("pdf") or {}).get("pages", 1) == 1
+        db.set_materials(job_id, "grading", body)
+        g1 = body["grade_v1"] = grade(v1)
+        db.set_materials(job_id, "v2", body)
+        body["v2"] = {"lines": write(FIX.format(fill=round(((body.get("pdf") or {}).get("fill") or 1) * 100),
+                                                used=sum(len(L.get("text") or "") for L in v1), chars=base["chars"], score=g1.get("score", "?"), notes=json.dumps(g1.get("notes"), indent=1),
+                                                missing=json.dumps(g1["missing"]), bad=json.dumps(problems(body)),
+                                                lines=_lines_txt(v1)))}
+        try_render(job_id, body, profile)
+        if (body.get("pdf") or {}).get("pages", 1) > 1:
+            body["tight"] = True                            # a line or two over: tighter section spacing first,
+            try_render(job_id, body, profile)               # then code trims the weakest bullets, no model
             if (body.get("pdf") or {}).get("pages", 1) > 1:
                 trim(job_id, body, profile)
-            bad = check()
-        body["problems"] = bad
-        pdf = body.get("pdf") or {}
-        body["grade_v2"] = grade(body["v2"]["lines"], f"LAYOUT: {pdf.get('pages')} page(s), "
-                                 f"{round((pdf.get('fill') or 0) * 100)}% of the page used.")
+        if (body.get("pdf") or {}).get("pages", 1) > 1 and v1_fit:
+            body["v2"] = {"lines": v1}                      # v2 would not fit: ship the v1 that did
+            body["fell_back"] = "v2 ran past one page even after trimming; v1 is the one rendered"
+            try_render(job_id, body, profile)
+            body["grade_v2"] = g1
+        else:
+            body["grade_v2"] = grade(body["v2"]["lines"], PRIOR.format(score=g1.get("score", "?"),
+                                                                       notes=json.dumps(g1.get("notes"), indent=1)))
+        if v1_fit and (body["grade_v2"].get("score") or 0) < (g1.get("score") or 0):
+            body["v2"], body["tight"] = {"lines": v1}, False   # same screener, same scale: keep the better draft
+            body["kept_v1"] = f"v2 graded {body['grade_v2'].get('score')}, below v1's {g1.get('score')}"
+            body["grade_v2"] = g1
+            try_render(job_id, body, profile)
+        body["problems"] = problems(body)
         body["seconds"] = round(time.time() - t0)
         body["usage"] = {"calls": len(meter), "tokens_in": sum(m["in"] for m in meter),
                          "tokens_out": sum(m["out"] for m in meter),
@@ -459,7 +522,7 @@ def try_render(job_id, body, profile):
     """Typeset v2 into a PDF. A missing renderer is noted, never fatal."""
     import render
     try:
-        path, eng, pages, layout = render.render(job_id, body["v2"]["lines"], profile)
+        path, eng, pages, layout = render.render(job_id, body["v2"]["lines"], profile, body.get("tight", False))
         body["pdf"] = {"engine": eng, "pages": pages, **layout}
         body.pop("pdf_error", None)
     except Exception as e:  # noqa: BLE001

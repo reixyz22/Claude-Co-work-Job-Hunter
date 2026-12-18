@@ -93,7 +93,7 @@ def _skill_tex(text):
     return rf"\textbf{{{_tex(k)}:}} {_tex(v.strip())}" if sep and len(k) < 40 else _tex(text)
 
 
-def to_tex(lines, profile):
+def to_tex(lines, profile, tight=False):
     """One column, the author's gold-star layout: DeCorte's resume.cls with section titles in the margin."""
     h = header(profile)
     # Name large, contact normal size: at \large a city + email + phone + link runs off the page.
@@ -102,6 +102,8 @@ def to_tex(lines, profile):
     order, lines = _sections(lines, profile)
     t = [r"\documentclass[margin,line]{resume}", r"\usepackage{hyperref}", r"\begin{document}",
          rf"\name{{\large {head}}}", r"\begin{resume}"]
+    if tight:                       # last resort for a line or two over: less air between sections
+        t.insert(3, r"\sectionskip=2ex plus .5ex minus .2ex")
     for sec in order:
         t.append(rf"\section{{\mysidestyle {_tex(TITLES.get(sec, sec))}}}")
         if sec == "Skills":
@@ -151,7 +153,7 @@ def to_typ(lines, profile):
 
 
 # ------------------------------------------------------------------ build
-def render(job_id, lines, profile):
+def render(job_id, lines, profile, tight=False):
     """Write <db>-pdfs/<job_id>.pdf. Returns (path, engine, pages, layout) or raises.
     layout (pdflatex only): fill = share of the page height used, overfull = widths in pt
     of lines that run past the margin (a clipped header shows up here)."""
@@ -164,7 +166,7 @@ def render(job_id, lines, profile):
     work = Path(tempfile.mkdtemp(prefix="resume-"))
     if eng == "pdflatex":
         shutil.copy(TEMPLATE / "resume.cls", work)
-        (work / "resume.tex").write_text(to_tex(lines, profile), encoding="utf-8")
+        (work / "resume.tex").write_text(to_tex(lines, profile, tight), encoding="utf-8")
         r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "resume.tex"],
                            cwd=work, capture_output=True, text=True, errors="replace", timeout=180)
         m = re.search(r"Output written on .*?\((\d+) page", r.stdout)

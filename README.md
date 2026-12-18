@@ -91,7 +91,7 @@ cd ~/jobhunter
 claude --chrome
 ```
 
-Accept the prompt to trust this folder, then type `/sweep`. A sweep takes about 10 to 20 minutes. It writes `brief-<date>.md` in the workspace and stores every lead and kill in `jobs.db`.
+Accept the prompt to trust this folder, then type `/sweep`. A sweep takes about 10 to 20 minutes. The first ones take longer: until the database holds 5 verified leads, a sweep keeps searching with fresh queries, up to 3 extra rounds, so day one doesn't end at zero. It writes `brief-<date>.md` in the workspace and stores every lead and kill in `jobs.db`.
 
 ### 6. Open the dashboard
 

@@ -136,6 +136,9 @@ def main(a):
         b = m.get("body") or {{}}
         print(m["stage"], "| v1", (b.get("grade_v1") or {{}}).get("score"), "-> v2", (b.get("grade_v2") or {{}}).get("score"),
               "| pdf:", b.get("pdf") or b.get("pdf_error") or b.get("error"))
+        u = b.get("usage") or {{}}
+        print("problems:", b.get("problems") or "none", "| usage:", u.get("calls"), "calls,",
+              u.get("tokens_in"), "tokens in,", u.get("tokens_out"), "out")
     elif cmd == "note":
         # py jh.py note "text" YYYY-MM-DD : a "Worth knowing" note on Today until that date
         from datetime import date

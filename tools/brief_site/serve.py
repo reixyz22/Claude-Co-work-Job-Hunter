@@ -11,6 +11,7 @@ Binds to 127.0.0.1 only. Nothing is exposed off the machine.
 import argparse, json, os, posixpath, re, subprocess, sys, threading, time, webbrowser
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
+BOOT = time.time()          # before any of our modules load: the watcher compares against this
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -19,6 +20,7 @@ import points as points_mod  # noqa: E402
 import ai as ai_mod  # noqa: E402
 import builder  # noqa: E402
 import dayclock  # noqa: E402
+import gaps as gaps_mod  # noqa: E402
 from datetime import date, datetime, timedelta  # noqa: E402
 
 
@@ -267,6 +269,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return True
+        if name == "gaps":
+            # Tools the JDs keep naming that the profile does not, recounted on every call.
+            c = cfg()
+            jobs = DBMODE.db.all_jobs()
+            jds = [{"company": j["company"], "date": j["found_at"] or "", "jd": j["jd"]} for j in jobs if j["jd"]]
+            jds += gaps_mod.jd_files(c.get("extra_jd_dirs"))
+            flex = set()
+            for j in jobs:
+                if j["materials_stage"] == "ready":
+                    b = (DBMODE.db.get_materials(j["id"]) or {}).get("body") or {}
+                    for L in (b.get(materials_mod.final(b)) or {}).get("lines", []):
+                        flex.update(L.get("flex") or [])
+            have = gaps_mod.have_text(materials_mod.profile_text(c), materials_mod.gold_text(c))
+            return self._json({"jds": len(jds), "tools": gaps_mod.tally(jds, have, flex)})
         if name.startswith("materials/"):
             jid = int(name.split("/")[1])
             v = D.materials_view(jid, materials_mod.profile_text(cfg()))
@@ -683,7 +699,7 @@ def main():
 # server running rather than taking the dashboard down.
 _RESTART = {"now": False}
 _WATCH = ("serve.py", "eventlog.py", "points.py", "ai.py", "builder.py", "dayclock.py",
-          "dbapi.py", "materials.py", "render.py", "../../db/db.py")
+          "dbapi.py", "materials.py", "render.py", "gaps.py", "../../db/db.py")
 
 
 def _code_mtimes():
@@ -697,7 +713,9 @@ def _code_mtimes():
 
 def _watch_code(srv):
     import py_compile
-    base = _code_mtimes()
+    # A file written after boot may not be what got imported (an edit landing during startup),
+    # so it starts out counted as changed and triggers one more restart.
+    base = {f: (m if m < BOOT else -1) for f, m in _code_mtimes().items()}
     while True:
         time.sleep(3)
         cur = _code_mtimes()

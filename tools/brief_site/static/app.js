@@ -520,8 +520,8 @@ function viewTodayMain(v){
      reason to put AbbVie back at the top when several of their reqs have already
      gone unanswered. They only appear once nothing else can fill the slot. */
   const live = recent.filter(L=>!L.deprioritized);
-  live.filter(L=>isHot(L.age)).forEach(push);     // freshest first
-  live.filter(L=>L.ready).forEach(push);          // then anything already built
+  live.filter(L=>L.ready).forEach(push);          // built first: a build click means he meant to apply
+  live.filter(L=>isHot(L.age)).forEach(push);     // then freshest
   live.forEach(push);                             // then fill
   recent.filter(L=>L.deprioritized).forEach(push);// deprioritised last, if at all
 
@@ -729,7 +729,7 @@ async function openPreview(jid, startView, startLine){
     return `<div class="pvgaps"><h4>Gaps → learning list</h4>
       <p>Keywords the screener wanted. Never claimed on the resume; study these if this one lands a screen.</p>
       ${all.map(g=>`<div class="gap${m2.includes(g)?" open":""}"><span>${m2.includes(g)?"○":"✓"}</span>${esc(g)}
-        <small>${m2.includes(g)?"still missing in v2":"answered in v2 from real evidence"}</small></div>`).join("")}</div>`;
+        <small>${m2.includes(g)?"still missing in v2":"added in v2"}</small></div>`).join("")}</div>`;
   }
   function draw(){
     const ver = view==="grade" ? "v1" : "v2";
@@ -740,7 +740,7 @@ async function openPreview(jid, startView, startLine){
     let h=`<div class="pvhead"><div><div class="pvt">${esc(J.company)} — ${esc(J.title)}</div>
       <div class="pvs">${esc(G.screener||(B.grade_v2||{}).screener||"simulated ATS")} · engine: ${esc(B.engine||"?")}${B.seconds?` · ${B.seconds}s`:""}${B.usage?` · ${B.usage.calls} model calls, ${Math.round(B.usage.tokens_in/1000)}K tokens in`:""}
       ${B.pdf?` · PDF: ${esc(B.pdf.engine)}, ${B.pdf.pages} page${B.pdf.pages===1?"":"s"}`:""}</div></div>
-      <div class="pvscore"><span class="sc ${g1<70?"bad":""}">v1 ${g1??"?"}</span><span class="arr">→</span><span class="sc good">v2 ${g2??"?"}</span></div>
+      <div class="pvscore"><span class="sc ${g1<80?"bad":""}">v1 ${g1??"?"}</span><span class="arr">→</span><span class="sc ${g2<80?"bad":"good"}">v2 ${g2??"?"}</span><span class="arr">keywords ${(B.grade_v2||{}).match??"?"}%</span></div>
       <div class="pvtog">${VIEWS.map(([k,l])=>`<button data-v="${k}" aria-pressed="${view===k}">${l}</button>`).join("")}</div>
       <button class="pvx" title="Close (Esc)">✕</button></div>`;
     if((B.problems||[]).length) h+=`<div class="pvmiss bad">⚠ <b>Not ready to send.</b> The page check still fails after two fix rounds: ${B.problems.map(esc).join(" · ")}</div>`;
@@ -749,7 +749,7 @@ async function openPreview(jid, startView, startLine){
       const pdf = B.pdf ? `<iframe class="pvpdf" src="/api/pdf/${J.id}?t=${pdfBust}#pagemode=none&navpanes=0&toolbar=0&view=FitH"></iframe>`
         : `<div class="pvnopdf">${B.pdf_error?`<b>PDF not rendered.</b> ${esc(B.pdf_error)}`:"Typesetting…"}</div>`;
       h+=`<div class="pvdocgrid"><div class="pvpdfwrap">${pdf}</div><aside>${gaps()}
-        <div class="pvgaps"><h4>Every line is cited</h4>${(B.v2.lines||[]).map(x=>{ const ok=x.profile_ok&&(x.jd_ok||!x.jd), t=x.text||[x.role,x.sub].filter(Boolean).join(", ");
+        <div class="pvgaps"><h4>Every line is cited</h4>${((B.v2||{}).lines||[]).map(x=>{ const ok=x.profile_ok&&(x.jd_ok||!x.jd), t=x.text||[x.role,x.sub].filter(Boolean).join(", ");
            return `<div class="gap ${ok?"":"open"}"><span>${ok?"✓":"✗"}</span>${esc(t.slice(0,70))}${t.length>70?"…":""}</div>`; }).join("")}
         <p>Click <b>v2 + citations</b> to see each line next to the JD sentence and the profile fact behind it.</p></div></aside></div>`;
     } else if(view==="cover"){
@@ -828,11 +828,45 @@ function viewLeads(v){
   });
 }
 
+/* Learn tab: tools the job descriptions keep naming that the profile does not (gaps.py).
+   Recounted by the server on every load, so it is a running tally with nothing stored. */
+function gapTally(){
+  const box=el("div","card gaps-card");
+  box.appendChild(el("div","quiet","Counting the tools your job descriptions ask for…"));
+  get("gaps").then(d=>{
+    box.innerHTML="";
+    const T=(d&&d.tools)||[];
+    if(!T.length){ box.appendChild(el("div","quiet","No gaps yet: every tool your saved JDs name is already on your profile.")); return; }
+    const max=T[0].count, short=12;
+    box.appendChild(el("div","gaps-head",
+      `<h2>What the JDs keep asking for</h2><p>Across <b>${d.jds}</b> saved job descriptions, the tools a posting named that your profile doesn't.
+       The top of this list is where an hour of study pays off most. <span class="tag flex">flex</span> marks a tool a build already put on a resume: study it before that screen.</p>`));
+    const list=el("div","gaps-list");
+    const row=t=>{
+      const r=el("div","gaprow"+(t.flex?" isflex":""));
+      r.innerHTML=`<div class="gapname">${esc(t.tool)}${t.flex?' <span class="tag flex">flex</span>':""}</div>
+        <div class="gapbar"><i style="width:${Math.max(4,Math.round(100*t.count/max))}%"></i></div>
+        <div class="gapnum"><b>${t.count}</b> JD${t.count===1?"":"s"}${t.recent?` · ${t.recent} in 30 days`:""}</div>
+        <div class="gapwho">${esc(t.category)} · last ${t.last_seen?esc(fmtDay(t.last_seen)):"undated"} · ${esc(t.companies.slice(0,3).join(", "))}${t.companies.length>3?" …":""}</div>`;
+      return r;
+    };
+    T.slice(0,short).forEach(t=>list.appendChild(row(t)));
+    box.appendChild(list);
+    if(T.length>short){
+      const more=el("button","btn sm ghost",`Show all ${T.length}`);
+      more.onclick=()=>{ T.slice(short).forEach(t=>list.appendChild(row(t))); more.remove(); };
+      box.appendChild(more);
+    }
+  });
+  return box;
+}
+
 function viewStudy(v){
   const st=S.study||{}, gs=st.grad_school||{}, d=st.demand||{}, pend=st.pending_input;
 
   v.appendChild(el("div","hero",
     `<h1>Study</h1><p>${esc(st.how_this_works||"")}</p>`));
+  v.appendChild(gapTally());
 
   if(pend){
     v.appendChild(el("div","note",
