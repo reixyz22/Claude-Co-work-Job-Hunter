@@ -35,5 +35,7 @@
   "grader_model": "sonnet",
   "gold_star_path": "",
   "_extra_jd_dirs_comment": "Optional: folders of saved JDs (<name>/jd.md) the Study tab gap tally also counts.",
-  "extra_jd_dirs": []
+  "extra_jd_dirs": [],
+  "_applications_dir_comment": "Optional: where finished materials go, one folder per application (<company>-<role>-<date>/<Your_Name>_<Role>_Resume.pdf, plus _Cover_Letter.pdf once written). Empty = an applications/ folder beside the database.",
+  "applications_dir": ""
 }

@@ -264,7 +264,7 @@ Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
 - **The kill log grew from 40 KB to 831 KB** before it was replaced by a database table. That is the whole story of 0.4.0.
 - **Second-most audience votes (17)** at a public project fair on December 15, and 4.18 out of 5 for usefulness, 0.02 behind third.
 
-Each version below was earned by a miss: something went wrong in a real search, and the fix became a rule, then a script, then code. Small steps count too: the day resumes got a grade and the day that grade went up are both on this list. Newest is last; [jump to the latest](#048-polish-december-18).
+Each version below was earned by a miss: something went wrong in a real search, and the fix became a rule, then a script, then code. Small steps count too: the day resumes got a grade and the day that grade went up are both on this list. Newest is last; [jump to the latest](#049-ready-to-send-december-18-evening).
 
 #### 0.0 The seed (March to May)
 - **It started as a question** in a normal chat: how to search Chicago jobs without the ghost listings. *"builtin is a scam site… it's ghost city."*
@@ -386,6 +386,13 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **A ticked grader note** ("framework named: LangChain, PyTorch") becomes the tool it names, never the note's own words.
 - **A lone last word is fixed when possible** and no longer blocks a resume as "not ready".
 - **This changelog**, mined from a year of sessions.
+
+#### 0.4.9 Ready to send (December 18, evening)
+- **Finished resumes land in a folder you can find**, one per application: `applications/<company>-<role>-<date>/Your_Name_<Role>_Resume.pdf`. Numbered PDFs stay behind the scenes, so nobody sends `397.pdf` to a recruiter.
+- **Cover letters become PDFs** under the same name and contact header, saved next to the resume.
+- **An 80% page passes.** The "not ready" warning now fires only under 75%. A nearly full page reads as full, and the old cutoff scared people over nothing.
+- **Fixed: the dashboard died after updating itself.** Started from its shortcut, it restarted from the wrong folder and couldn't find its own code.
+- **Fixed: the Study tab's gap count called a function that was never written**, which breaks it once any resume is finished.
 
 ## More
 
