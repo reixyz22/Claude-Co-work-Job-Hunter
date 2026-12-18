@@ -169,6 +169,9 @@ Every note must be something the writer can change on the page: a keyword to add
 earlier, wording to match the JD, a weak or vague bullet, a missing summary, a layout
 defect. Requirements no page can change (years, degree, industry history) go in "gaps",
 not in notes, and cost at most 10 points in total.
+Work authorization, visa sponsorship, citizenship, relocation and start-date questions are
+answered on the application form, never on a resume: leave them out of notes, missing and
+gaps, and take no points for them.
 Output ONLY JSON: {{"screener": "the ATS you are simulating", "score": 0-100,
   "verdict": "advance|borderline|reject",
   "notes": [{{"line": "L3", "severity": "red|yellow", "quote": "exact words from that line",
@@ -221,7 +224,8 @@ Output ONLY JSON with just the lines you changed: {{"L3": "the full new text"}}"
 
 KEYWORDS = """List what {company}'s applicant tracking system would search a resume for, for
 this job. Copy each keyword's spelling from the JD. Short phrases, 1 to 4 words, as they
-would appear on a resume. Skip pay, benefits, perks, location and generic verbs.
+would appear on a resume. Skip pay, benefits, perks, location, generic verbs, and anything the
+application form asks instead (work authorization, sponsorship, citizenship, start date).
 
 JOB: {title}
 JOB DESCRIPTION:
@@ -309,6 +313,15 @@ def parse_json(text):
 
 
 # ------------------------------------------------------------------ checks
+# Asked on the application form, never scored against a resume (profile: authorized to work in the U.S.)
+FORM_ONLY = re.compile(r"authori[sz]|sponsor|citizen|visa\b|eligib\w* to work|right to work|work permit", re.I)
+
+
+def form_only(items):
+    """Drop work-authorization style requirements: the form covers them, the page can't."""
+    return [x for x in items or [] if not FORM_ONLY.search(str(x))]
+
+
 def _norm(s):
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s%$+.#/-]", " ", (s or "").lower())).strip()
 
@@ -524,6 +537,7 @@ def _run(job_id, cfg):
                              "Choose the entries this JD cares about; every degree and school stays."))
         t0, meter = time.time(), []
         kw = parse_json(call(KEYWORDS.format(**base), cfg, "grader_model", meter))
+        kw = {k: form_only(v) if isinstance(v, list) else v for k, v in kw.items()}
         base["keywords"] = json.dumps(kw)
         write = lambda fix: verify(parse_json(call(WRITE.format(fix=fix, **base), cfg, meter=meter))["lines"], jd, facts)
         def grade(lines, prior=""):
@@ -533,7 +547,8 @@ def _run(job_id, cfg):
                                 cfg, "grader_model", meter))
             m = match(lines, kw, profile)                   # the code score rides beside the screener's
             g["match"] = m["score"]
-            g["missing"] = list(dict.fromkeys((g.get("missing") or []) + m["missing"]))
+            g["missing"] = form_only(dict.fromkeys((g.get("missing") or []) + m["missing"]))
+            g["gaps"] = form_only(g.get("gaps"))
             return g
         pages = lambda: (body.get("pdf") or {}).get("pages", 1)
         score = lambda v: (body.get("grade_" + v) or {}).get("score") or 0
