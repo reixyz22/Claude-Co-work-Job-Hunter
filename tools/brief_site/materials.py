@@ -291,8 +291,19 @@ def _norm(s):
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s%$+.#/-]", " ", (s or "").lower())).strip()
 
 
+def label_skills(lines):
+    """A Skills line the writer left without its label gets one: the first is the tools line,
+    any later one the practices line. A mechanical fix costs no model round."""
+    sk = [L for L in lines if L.get("section") == "Skills" and (L.get("text") or "").strip()]
+    for i, L in enumerate(sk):
+        if ":" not in L["text"][:45]:
+            L["text"] = ("Languages & Technologies: " if i == 0 else "Practices: ") + L["text"]
+    return lines
+
+
 def verify(lines, jd, profile):
     """Mark each line's citations as found or not. Pure code, no model."""
+    label_skills(lines)
     J, P = _norm(jd), _norm(profile)
     for L in lines:
         L["jd_ok"] = bool(L.get("jd")) and _norm(L["jd"]) in J
