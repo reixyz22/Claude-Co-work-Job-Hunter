@@ -743,13 +743,14 @@ async function openPreview(jid, startView, startLine){
       <div class="pvscore"><span class="sc ${g1<70?"bad":""}">v1 ${g1??"?"}</span><span class="arr">→</span><span class="sc good">v2 ${g2??"?"}</span></div>
       <div class="pvtog">${VIEWS.map(([k,l])=>`<button data-v="${k}" aria-pressed="${view===k}">${l}</button>`).join("")}</div>
       <button class="pvx" title="Close (Esc)">✕</button></div>`;
+    if((B.problems||[]).length) h+=`<div class="pvmiss bad">⚠ <b>Not ready to send.</b> The page check still fails after two fix rounds: ${B.problems.map(esc).join(" · ")}</div>`;
     if(view==="grade" && unbacked) h+=`<div class="pvmiss bad">⚠ ${unbacked} ${unbacked>1?"lines cite":"line cites"} a profile fact that isn't in your profile. Code caught it, not the model: likely invented. Gone in v2.</div>`;
     if(view==="doc"){
       const pdf = B.pdf ? `<iframe class="pvpdf" src="/api/pdf/${J.id}?t=${pdfBust}#pagemode=none&navpanes=0&toolbar=0&view=FitH"></iframe>`
         : `<div class="pvnopdf">${B.pdf_error?`<b>PDF not rendered.</b> ${esc(B.pdf_error)}`:"Typesetting…"}</div>`;
       h+=`<div class="pvdocgrid"><div class="pvpdfwrap">${pdf}</div><aside>${gaps()}
-        <div class="pvgaps"><h4>Every line is cited</h4>${(B.v2.lines||[]).map(x=>
-          `<div class="gap ${x.jd_ok&&x.profile_ok?"":"open"}"><span>${x.jd_ok&&x.profile_ok?"✓":"✗"}</span>${esc(x.text.slice(0,70))}${x.text.length>70?"…":""}</div>`).join("")}
+        <div class="pvgaps"><h4>Every line is cited</h4>${(B.v2.lines||[]).map(x=>{ const ok=x.profile_ok&&(x.jd_ok||!x.jd), t=x.text||[x.role,x.sub].filter(Boolean).join(", ");
+           return `<div class="gap ${ok?"":"open"}"><span>${ok?"✓":"✗"}</span>${esc(t.slice(0,70))}${t.length>70?"…":""}</div>`; }).join("")}
         <p>Click <b>v2 + citations</b> to see each line next to the JD sentence and the profile fact behind it.</p></div></aside></div>`;
     } else if(view==="cover"){
       const C=B.cover_letter;

@@ -114,3 +114,12 @@ Write `brief-YYYY-MM-DD.md`: one table (lead, fit, age, apply link), one short p
 per lead, and a line of run stats: queries run, subagents, candidates seen, leads added,
 leads refused as repeats or blocked, kills by reason, and any kills you reversed. The dashboard already shows the leads; there is no
 build step.
+
+Anything the user should know that is not a lead (a deadline, an event, a link that
+lapses, a status change) goes on the dashboard's Today page as a note, with the date
+it stops mattering. Pick that date from the note itself: the deadline, the event
+day, the link's lapse; a week out when nothing in it dates it. One note per run at
+most, a few sentences.
+```bash
+py jh.py note "Career fair Tue 1/12, 5:30 PM, registration closes Fri 1/8: <url>" 2027-01-12
+```

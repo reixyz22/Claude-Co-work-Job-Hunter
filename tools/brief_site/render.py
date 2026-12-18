@@ -3,8 +3,10 @@ Render a job's v2 resume lines into a real one-page, ONE-COLUMN PDF with the
 author's gold-star layout: pdflatex + resume.cls (Michael DeCorte's classic class,
 section titles in the margin) when installed, else Typst + resume.typ.
 
-The header (name, contact, education) comes from the profile's "Header"
-lines, never from the model:
+Name and contact come from the profile's one-line header entries, never from the
+model. Education comes from the writer's "Education" lines (so it can resolve the
+profile's instructions, e.g. which graduation date to show), else from a one-line
+"Education:" entry:
 
     Name: Alex Rivera
     Contact: Chicago, IL | github.com/alex | linkedin.com/in/alex
@@ -35,23 +37,44 @@ def renderer():
 
 
 def header(profile):
+    """Name / Contact / Education from one-line "Key: value" entries. Never crosses
+    a line break: an empty "Education:" must not swallow the line below it."""
     h = {}
     for key in ("Name", "Contact", "Education"):
-        m = re.search(rf"^{key}:\s*(.+)$", profile, re.M)
+        m = re.search(rf"^{key}:[ \t]*(\S.*)$", profile, re.M)
         h[key.lower()] = [x.strip() for x in m.group(1).split("|")] if m else []
     return h
 
 
+TITLES = {"Projects": "Technical Projects", "Experience": "Professional Experience"}
+
+
+def _sections(lines, profile):
+    """Sections in the order the writer put them. Education falls back to the
+    profile's one-line Education entry only when the writer gave none."""
+    order = []
+    for L in lines:
+        if L.get("section") and L["section"] not in order:
+            order.append(L["section"])
+    if "Education" not in order:
+        edu = [{"section": "Education", "text": x} for x in header(profile)["education"]]
+        lines = lines + edu
+        if edu:
+            order.insert(min(1, len(order)), "Education")
+    return order, lines
+
+
 def _groups(lines, section):
-    """Consecutive lines with the same role become one block of bullets."""
+    """Consecutive lines with the same role become one block: (role, meta, sub, bullets)."""
     out = []
     for L in lines:
         if L.get("section") != section:
             continue
         role = L.get("role") or ""
         if not out or out[-1][0] != role:
-            out.append((role, L.get("meta") or "", []))
-        out[-1][2].append(L["text"])
+            out.append((role, L.get("meta") or "", L.get("sub") or "", []))
+        if (L.get("text") or "").strip():
+            out[-1][3].append(L["text"])
     return out
 
 
@@ -64,25 +87,37 @@ def _tex(s):
     return s.replace(r"\textbackslash\{\}", r"\textbackslash{}")
 
 
+def _skill_tex(text):
+    """'Languages & Tools: Python, SQL' -> bold label, plain list."""
+    k, sep, v = text.partition(":")
+    return rf"\textbf{{{_tex(k)}:}} {_tex(v.strip())}" if sep and len(k) < 40 else _tex(text)
+
+
 def to_tex(lines, profile):
     """One column, the author's gold-star layout: DeCorte's resume.cls with section titles in the margin."""
     h = header(profile)
     head = r" \textbar{} ".join(_tex(x) for x in (h["name"] or ["Name"])[:1] + h["contact"])
-    skills = [L["text"] for L in lines if L.get("section") == "Skills"]
+    order, lines = _sections(lines, profile)
     t = [r"\documentclass[margin,line]{resume}", r"\usepackage{hyperref}", r"\begin{document}",
-         rf"\name{{\Large {head}}}", r"\begin{resume}", r"\section{\mysidestyle Skills}",
-         r" \\ ".join(_tex(x) for x in skills), r"\section{\mysidestyle Education}",
-         r" \\ ".join(_tex(x) for x in h["education"])]
-    for sec, title in (("Projects", "Technical Projects"), ("Experience", "Professional Experience")):
-        g = _groups(lines, sec)
-        if not g:
+         rf"\name{{\large {head}}}", r"\begin{resume}"]
+    for sec in order:
+        t.append(rf"\section{{\mysidestyle {_tex(TITLES.get(sec, sec))}}}")
+        if sec == "Skills":
+            t.append("\n\n".join(_skill_tex(L["text"]) for L in lines if L.get("section") == sec))
             continue
-        t.append(rf"\section{{\mysidestyle {title}}}")
-        for role, meta, items in g:
+        for role, meta, sub, items in _groups(lines, sec):
             if role:
-                t.append(rf"\textbf{{{_tex(role)}}}" + (rf" \hfill \textsl{{{_tex(meta)}}}" if meta else "") + r" \\")
-            t.append(r"\begin{list2}" + "".join(rf"\item {_tex(i)} " for i in items) + r"\end{list2}")
-    t += [r"\end{resume}", r"\end{document}"]
+                style = r"\textsl" if sec == "Projects" else r"\textbf"     # project stack vs job dates
+                t.append(rf"\textbf{{{_tex(role)}}}" + (rf" \hfill {style}{{{_tex(meta)}}}" if meta else "")
+                         + r"{\parfillskip=0pt\par}")
+            if sub:
+                t.append(rf"\textsl{{{_tex(sub)}}}" + ("" if items else r"\par"))
+            if items and role:
+                t.append(r"\begin{list2}" + "".join(rf"\item {_tex(i)} " for i in items) + r"\end{list2}")
+            elif items:
+                t.append(r" \\ ".join(_tex(i) for i in items) + r"\par")
+    # How much of the page the text uses, read back from the log by render().
+    t += [r"\end{resume}", r"\par\typeout{FILL \the\pagetotal\space\the\textheight}", r"\end{document}"]
     return "\n".join(t)
 
 
@@ -96,25 +131,29 @@ def to_typ(lines, profile):
     src = (TEMPLATE / "resume.typ").read_text(encoding="utf-8")
     head = src.split("// === Two-column layout ===")[0]
     h = header(profile)
-    skills = [L["text"] for L in lines if L.get("section") == "Skills"]
-    out = [f'#text(size: 16pt, weight: "bold")[{_typ(" | ".join((h["name"] or ["Name"])[:1] + h["contact"]))}]',
-           '#section-title("Skills")', " \\\n".join(_typ(x) for x in skills),
-           '#section-title("Education")', " \\\n".join(_typ(x) for x in h["education"])]
-    for sec, title in (("Projects", "Technical Projects"), ("Experience", "Professional Experience")):
-        g = _groups(lines, sec)
-        if g:
-            out.append(f'#section-title("{title}")')
-            for role, meta, items in g:
-                if role:
-                    out.append(f'#role("{role.replace(chr(34), "")}", "{meta.replace(chr(34), "")}")')
-                out += [f"- {_typ(i)}" for i in items]
+    order, lines = _sections(lines, profile)
+    out = [f'#text(size: 13pt, weight: "bold")[{_typ(" | ".join((h["name"] or ["Name"])[:1] + h["contact"]))}]']
+    for sec in order:
+        out.append(f'#section-title("{TITLES.get(sec, sec)}")')
+        if sec == "Skills":
+            out.append(" \\\n".join(_typ(L["text"]) for L in lines if L.get("section") == sec))
+            continue
+        for role, meta, sub, items in _groups(lines, sec):
+            if role:
+                out.append(f'#role("{role.replace(chr(34), "")}", "{meta.replace(chr(34), "")}")')
+            if sub:
+                out.append(f"_{_typ(sub)}_")
+            out += [f"- {_typ(i)}" for i in items]
     return head + "\n\n".join(out) + "\n"
 
 
 # ------------------------------------------------------------------ build
 def render(job_id, lines, profile):
-    """Write <db>-pdfs/<job_id>.pdf. Returns (path, engine, pages) or raises."""
+    """Write <db>-pdfs/<job_id>.pdf. Returns (path, engine, pages, layout) or raises.
+    layout (pdflatex only): fill = share of the page height used, overfull = widths in pt
+    of lines that run past the margin (a clipped header shows up here)."""
     eng = renderer()
+    layout = {"fill": None, "overfull": []}
     if not eng:
         raise RuntimeError("no PDF renderer: install MiKTeX (pdflatex) or Typst")
     OUT = out_dir()
@@ -127,6 +166,9 @@ def render(job_id, lines, profile):
                            cwd=work, capture_output=True, text=True, errors="replace", timeout=180)
         m = re.search(r"Output written on .*?\((\d+) page", r.stdout)
         pages = int(m.group(1)) if m else 0
+        f = re.search(r"FILL ([\d.]+)pt ([\d.]+)pt", r.stdout)
+        layout["fill"] = round(float(f.group(1)) / float(f.group(2)), 2) if f else None
+        layout["overfull"] = [float(x) for x in re.findall(r"Overfull \\hbox \(([\d.]+)pt too wide", r.stdout)]
     else:
         (work / "resume.typ").write_text(to_typ(lines, profile), encoding="utf-8")
         r = subprocess.run(["typst", "compile", "resume.typ"], cwd=work,
@@ -141,4 +183,4 @@ def render(job_id, lines, profile):
     (OUT / f"{job_id}.{'tex' if eng == 'pdflatex' else 'typ'}").write_text(
         (work / ("resume.tex" if eng == "pdflatex" else "resume.typ")).read_text(encoding="utf-8"), encoding="utf-8")
     shutil.rmtree(work, ignore_errors=True)
-    return str(dest), eng, pages
+    return str(dest), eng, pages, layout

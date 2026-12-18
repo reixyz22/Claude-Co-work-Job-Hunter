@@ -23,33 +23,57 @@ _LOCK = threading.Lock()
 _RUNNING = {}
 
 # ------------------------------------------------------------------ prompts
-WRITE = """You write one-page resume content for a single job. Output ONLY JSON.
+WRITE = """You write a complete one-page resume for a single job. Output ONLY JSON.
+The goal is to get the interview: every keyword the JD names goes in where the
+candidate's real work touches it.
 
 JOB: {title} at {company}
 JOB DESCRIPTION:
 <<<
 {jd}
 >>>
-CANDIDATE PROFILE (the only source of facts you may use):
+CANDIDATE PROFILE (facts; also instructions about how to present them):
 <<<
 {profile}
 >>>
+{gold}
+Rules:
+- Facts come from the profile{gold_or}. Never invent an employer, title, date,
+  degree, metric or project.
+- Put the JD's own keywords first and in its own words, where the candidate has the
+  work behind them.
+- Soft skills and practices the JD names (written communication, stakeholder
+  management, cross-functional collaboration, attention to detail, reporting) always
+  go in: in the Skills section and in a bullet whose real work shows them. Never
+  leave one out for want of the exact words in the profile.
+- Never name a weakness or a missing skill. No em dashes.
+- The profile may hold instructions (which graduation date to show, what never to
+  write). Follow them; never copy an instruction onto the resume.
+- Fill one full page and no more: 16 to 22 lines in all.
 
-Write 8 to 11 resume lines: a Skills line, then bullets under Projects and
-Experience. Rules:
-- Every claim must come from the profile. Never invent a tool, metric or role.
-- Put the JD's own top keywords first, where the candidate honestly has them.
-- Never name a weakness or a missing skill.
-- No em dashes.
+Sections, in this order unless {gold_or_profile} orders them otherwise: Skills
+(2 lines, each "Label: item, item"), Technical Projects ("Projects"), Professional
+Experience ("Experience"), any other section the profile backs (e.g. "Teaching &
+Leadership"), then "Education".
+Every line under a heading carries "role" (project, employer or school, e.g. "Midwest
+Transit Data Lab, Chicago, IL"), "meta" (dates for jobs and schools, stack for
+projects) and "sub" (job title or degree, may be ""). Lines under the same role go
+next to each other. An Education entry with nothing to add below it has "text": "".
+
 Each line cites two exact quotes, copied character for character:
-  "jd": a short phrase from the JOB DESCRIPTION this line answers
-  "profile": a short phrase from the PROFILE that backs the claim
-{fix}
-Projects and Experience lines also carry "role" (project or job title, e.g.
-"Software Engineering Intern, Midwest Transit Data Lab") and "meta" (stack or dates). Lines under the same
-role go next to each other.
-Format: {{"lines": [{{"id": "L1", "section": "Skills|Projects|Experience",
-  "role": "...", "meta": "...", "text": "...", "jd": "...", "profile": "..."}}]}}"""
+  "jd": a short phrase from the JOB DESCRIPTION this line answers ("" for Education)
+  "profile": a short phrase from the PROFILE{gold_or} that backs the line
+{extra}{fix}
+Format: {{"lines": [{{"id": "L1", "section": "Skills|Projects|Experience|...|Education",
+  "role": "...", "meta": "...", "sub": "...", "text": "...", "jd": "...", "profile": "..."}}]}}"""
+
+GOLD = """GOLD STAR RESUME (a version a human reviewed and sent; your base). Keep its
+sections, entries, dates and wording; change what the JD calls for. Where it and
+the profile disagree, the profile wins. A block marked to copy verbatim is copied verbatim.
+<<<
+{text}
+>>>
+"""
 
 COVER = """Write a cover letter for {title} at {company}, in the candidate's own voice.
 
@@ -85,16 +109,19 @@ Fix every note. Keep line ids for lines you keep. Mark lines you changed with
 GRADE = """You are the automated resume screener that {company} uses for this req
 (infer the ATS from the apply link: {url}). Score the resume the way that
 system and a recruiter skimming its output would: required qualifications met,
-JD keywords present and early, clear evidence, length and clarity. Be strict.
+JD keywords present and early, clear evidence, length and clarity, and anything a
+human would bin it for: a garbled or instruction-like line, a missing degree or
+date, a cut-off header, a half-empty page. Be strict.
 
 JOB DESCRIPTION:
 <<<
 {jd}
 >>>
-RESUME LINES:
+RESUME AS RENDERED (header, then every section in order):
 <<<
 {lines}
 >>>
+{layout}
 Output ONLY JSON:
 {{"screener": "name of the ATS you are simulating", "score": 0-100,
   "verdict": "advance|borderline|reject",
@@ -112,9 +139,14 @@ def engine(cfg) -> str:
     return "offline"
 
 
+DEFAULT_MODEL = {"materials_model": "opus", "grader_model": "sonnet"}
+API_IDS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}
+
+
 def call(prompt, cfg, model_key="materials_model"):
     """Send one prompt, return the reply text. Raises if no engine works."""
-    eng, model = engine(cfg), (cfg or {}).get(model_key)
+    eng = engine(cfg)
+    model = (cfg or {}).get(model_key) or DEFAULT_MODEL.get(model_key)
     if eng == "claude-cli":
         cmd = [shutil.which(cfg.get("claude_cli") or "claude"), "-p"] + (["--model", model] if model else [])
         r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
@@ -125,7 +157,7 @@ def call(prompt, cfg, model_key="materials_model"):
                                + "  (run `claude` once in a terminal to sign in)")
         return r.stdout
     if eng == "api":
-        body = json.dumps({"model": model or "claude-sonnet-5-5", "max_tokens": 4000,
+        body = json.dumps({"model": API_IDS.get(model, model or "claude-sonnet-5-5"), "max_tokens": 6000,
                            "messages": [{"role": "user", "content": prompt}]}).encode()
         req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
             "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01",
@@ -165,8 +197,52 @@ def profile_text(cfg):
     return ""
 
 
+def _read(path):
+    return Path(path).read_text(encoding="utf-8") if path and Path(path).exists() else ""
+
+
+def gold_text(cfg):
+    """Optional: the human-reviewed resume(s) every build starts from (config gold_star_path,
+    one path or a list). Without one the writer works from the profile alone."""
+    paths = (cfg or {}).get("gold_star_path") or []
+    return "\n\n".join(_read(p) for p in ([paths] if isinstance(paths, str) else paths)).strip()
+
+
 def _lines_txt(lines):
-    return "\n".join(f'{L["id"]} [{L.get("section","")}] {L["text"]}' for L in lines)
+    return "\n".join(f'{L["id"]} [{L.get("section","")}{" | " + L["role"] if L.get("role") else ""}] '
+                     f'{L.get("sub") or ""} {L.get("meta") or ""} {L.get("text") or ""}'.rstrip() for L in lines)
+
+
+def _rendered_txt(lines, profile):
+    """What a reader sees: the header from the profile, then every line."""
+    import render
+    h = render.header(profile)
+    return " | ".join((h["name"] or [])[:1] + h["contact"]) + "\n" + _lines_txt(render._sections(lines, profile)[1])
+
+
+LEAK = re.compile(r"\b(never write|write the|do not write|don't write|use one date|per employer|the jd)\b", re.I)
+
+
+def problems(body):
+    """Code checks on the rendered page. Empty list = fit to send."""
+    out, lines, pdf = [], body["v2"]["lines"], body.get("pdf") or {}
+    if body.get("pdf_error"):
+        return [f"PDF did not render: {body['pdf_error'][:120]}"]
+    if pdf.get("pages") and pdf["pages"] != 1:
+        out.append(f"runs to {pdf['pages']} pages: cut the weakest bullets to fit one")
+    if pdf.get("fill") is not None and pdf["fill"] < 0.85:
+        out.append(f"fills only {round(pdf['fill'] * 100)}% of the page: add bullets from real work until it is full")
+    wide = [w for w in pdf.get("overfull") or [] if w > 2]
+    if wide:
+        out.append(f"{len(wide)} line(s) run past the margin (up to {max(wide):.0f}pt): shorten them")
+    for L in lines:
+        if LEAK.search(L.get("text") or "") or LEAK.search(L.get("sub") or ""):
+            out.append(f"{L['id']} reads like an instruction, not resume text: {L.get('text','')[:60]}")
+        if L.get("profile") and not L.get("profile_ok"):
+            out.append(f"{L['id']} cites a profile phrase that is not in the profile: fix the quote or the claim")
+    if not any(L.get("section") == "Education" for L in lines):
+        out.append("no Education section")
+    return out
 
 
 # ------------------------------------------------------------------ pipeline
@@ -186,22 +262,38 @@ def _run(job_id, cfg):
     try:
         if _canned(job) or engine(cfg) == "offline" or (cfg or {}).get("demo_replay"):
             return _replay(job, cfg)
-        profile = profile_text(cfg)
+        profile, gold = profile_text(cfg), gold_text(cfg)
+        facts = profile + "\n" + gold                      # citations may quote either
         jd = job.get("jd") or ""
-        base = dict(title=job["title"], company=job["company"], jd=jd, profile=profile, url=job["url"])
+        extra = _read((cfg or {}).get("writer_addendum_path"))
+        base = dict(title=job["title"], company=job["company"], jd=jd, profile=profile, url=job["url"],
+                    gold=GOLD.format(text=gold) if gold else "",
+                    gold_or=" or the gold star" if gold else "",
+                    gold_or_profile="the gold star" if gold else "the profile",
+                    extra=(extra.strip() + "\n") if extra else "")
         t0 = time.time()
-        v1 = verify(parse_json(call(WRITE.format(fix="", **base), cfg))["lines"], jd, profile)
+        write = lambda fix: verify(parse_json(call(WRITE.format(fix=fix, **base), cfg))["lines"], jd, facts)
+        grade = lambda lines, layout="": parse_json(call(GRADE.format(
+            lines=_rendered_txt(lines, profile), layout=layout, **base), cfg, "grader_model"))
+        v1 = write("")
         body = {"engine": engine(cfg), "v1": {"lines": v1}}
         db.set_materials(job_id, "grading", body)
-        g1 = parse_json(call(GRADE.format(lines=_lines_txt(v1), **base), cfg, "grader_model"))
-        body["grade_v1"] = g1
+        body["grade_v1"] = grade(v1)
         db.set_materials(job_id, "v2", body)
-        fix = FIX.format(grade=json.dumps(g1, indent=1), lines=_lines_txt(v1))
-        v2 = verify(parse_json(call(WRITE.format(fix=fix, **base), cfg))["lines"], jd, profile)
-        body["v2"] = {"lines": v2}
-        body["grade_v2"] = parse_json(call(GRADE.format(lines=_lines_txt(v2), **base), cfg, "grader_model"))
-        body["seconds"] = round(time.time() - t0)
+        body["v2"] = {"lines": write(FIX.format(grade=json.dumps(body["grade_v1"], indent=1), lines=_lines_txt(v1)))}
         try_render(job_id, body, profile)
+        for _ in range(2):                                  # fix what the page check finds, twice at most
+            bad = problems(body)
+            if not bad:
+                break
+            note = {"notes": [{"severity": "red", "fix": b} for b in bad]}
+            body["v2"] = {"lines": write(FIX.format(grade=json.dumps(note, indent=1), lines=_lines_txt(body["v2"]["lines"])))}
+            try_render(job_id, body, profile)
+        body["problems"] = problems(body)
+        pdf = body.get("pdf") or {}
+        body["grade_v2"] = grade(body["v2"]["lines"], f"LAYOUT: {pdf.get('pages')} page(s), "
+                                 f"{round((pdf.get('fill') or 0) * 100)}% of the page used.")
+        body["seconds"] = round(time.time() - t0)
         db.set_materials(job_id, "ready", body)
     except Exception as e:  # noqa: BLE001 -- the card must show why
         db.set_materials(job_id, "failed", {"error": str(e)[:400]})
@@ -239,8 +331,8 @@ def try_render(job_id, body, profile):
     """Typeset v2 into a PDF. A missing renderer is noted, never fatal."""
     import render
     try:
-        path, eng, pages = render.render(job_id, body["v2"]["lines"], profile)
-        body["pdf"] = {"engine": eng, "pages": pages}
+        path, eng, pages, layout = render.render(job_id, body["v2"]["lines"], profile)
+        body["pdf"] = {"engine": eng, "pages": pages, **layout}
         body.pop("pdf_error", None)
     except Exception as e:  # noqa: BLE001
         body["pdf_error"] = str(e)[:300]

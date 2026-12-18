@@ -127,13 +127,27 @@ def main(a):
             print(f"{L['id']:>4}  fit {L['fit']}  {L['company']} | {L['title']} | {L['url']}")
     elif cmd == "build":
         import materials
-        cfg = {{"profile_path": str(WS / "profile.md"), "materials_model": "sonnet", "grader_model": "sonnet"}}
+        # gold-star.md is optional: paste in the best resume you have sent; every build starts from it.
+        cfg = {{"profile_path": str(WS / "profile.md"), "materials_model": "opus", "grader_model": "sonnet",
+               "gold_star_path": str(WS / "gold-star.md")}}
         db.set_materials(int(a[1]), "v1")
         materials._run(int(a[1]), cfg)
         m = db.get_materials(int(a[1]))
         b = m.get("body") or {{}}
         print(m["stage"], "| v1", (b.get("grade_v1") or {{}}).get("score"), "-> v2", (b.get("grade_v2") or {{}}).get("score"),
               "| pdf:", b.get("pdf") or b.get("pdf_error") or b.get("error"))
+    elif cmd == "note":
+        # py jh.py note "text" YYYY-MM-DD : a "Worth knowing" note on Today until that date
+        from datetime import date
+        until = date.fromisoformat(a[2]).isoformat()
+        p = WS / "dashboard" / "data" / "notes.json"
+        d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {{}}
+        pinned, today = d.setdefault("pinned", []), date.today().isoformat()
+        pinned.insert(0, {{"key": f"note-{{today}}-{{len(pinned)}}", "date": today, "from": "sweep",
+                          "text": a[1], "expires": until}})
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("note shown until", until)
     elif cmd == "find":
         q = " ".join(a[1:]).lower()
         for J in db.all_jobs():

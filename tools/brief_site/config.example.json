@@ -29,5 +29,9 @@
       "Not interested in this kind of work",
       "Posting is stale"
     ]
-  }
+  },
+  "_materials_comment": "Build materials: the writer runs on Opus, the simulated screener on Sonnet. gold_star_path is optional: a resume you have sent and like (.tex, .md or .txt); every build starts from it. Leave it empty to write from the profile alone.",
+  "materials_model": "opus",
+  "grader_model": "sonnet",
+  "gold_star_path": ""
 }
