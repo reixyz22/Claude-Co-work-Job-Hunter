@@ -264,7 +264,7 @@ Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
 - **The kill log grew from 40 KB to 831 KB** before it was replaced by a database table. That is the whole story of 0.4.0.
 - **Second-most audience votes (17)** at a public project fair on December 15, and 4.18 out of 5 for usefulness, 0.02 behind third.
 
-Each version below was earned by a miss: something went wrong in a real search, and the fix became a rule, then a script, then code. Small steps count too: the day resumes got a grade and the day that grade went up are both on this list. Newest is last; [jump to the latest](#049-polish-december-18).
+Each version below was earned by a miss: something went wrong in a real search, and the fix became a rule, then a script, then code. Small steps count too: the day resumes got a grade and the day that grade went up are both on this list. Newest is last; [jump to the latest](#048-polish-december-18).
 
 #### 0.0 The seed (March to May)
 - **It started as a question** in a normal chat: how to search Chicago jobs without the ghost listings. *"builtin is a scam site… it's ghost city."*
@@ -347,8 +347,8 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **Today notes expire** on their own date.
 - **Checklist items take a comment** that asks Claude about that step and shows the answer inline.
 
-#### 0.4.3 Full-page resumes from a gold star (December 18, morning)
-- **Builds start from a gold star**: a resume a human reviewed and sent. Before this, the writer worked from the profile alone and pages came out three-quarters full.
+#### 0.4.3 ⭐ Full-page resumes from a gold star (December 18, morning)
+- **Builds start from a gold star** ⭐: a resume a human reviewed and sent. Before this, the writer worked from the profile alone and pages came out three-quarters full.
 - **Code checks the page as printed**: one page, at least 85% full, nothing past the margin, no instruction text leaking onto the resume, and every citation real.
 - **Honest labels.** Anything still failing says "Not ready to send" instead of scoring as an improvement.
 
@@ -374,18 +374,12 @@ Each version below was earned by a miss: something went wrong in a real search, 
 - **A word alone on the last line of a bullet** is spotted in the PDF and shortened by one cheap call.
 - **Caught in our own test before it shipped:** the database would have rejected the v3 stage and crashed every build that reached it.
 
-#### 0.4.7 Common sense (December 18, afternoon)
-- **The provider doesn't matter.** If the job says Codex and you use Claude Code, or AWS when you've built on Google Cloud, the resume uses the job's word.
-- **A keyword stays off only for a real reason:** a language you've never used, a years or degree requirement, or a claim your profile rules out.
-- **Flex skills, counted.** Up to 4 tools you could learn in an afternoon, each one put on your study list for that screen.
-- **Code adds a missing Skills label** instead of spending a model round on it.
-
-#### 0.4.8 Hand-tailoring (December 18, afternoon)
+#### 0.4.7 Hand-tailoring (December 18, afternoon)
 - **Click to tailor.** In the preview, click a missing keyword to put it in or an included one to take it out, then press Quick recompile. One small call, about 10 to 30 seconds, and no grader round to argue with your call.
 - **Company values count.** The writer uses the two or three of a company's stated values (empathy, transparency) that your real work shows.
 - **Full job descriptions.** The sweep saves the whole posting from the employer's page, overview and values included. `jh.py jd <id> <file>` replaces one by hand.
 
-#### 0.4.9 Polish (December 18)
+#### 0.4.8 Polish (December 18)
 - **Job titles sit right under their employer**, without a paragraph gap.
 - **A quick edit can't drop** anything you didn't untick, or copy a line's header into a bullet.
 - **A ticked grader note** ("framework named: LangChain, PyTorch") becomes the tool it names, never the note's own words.
