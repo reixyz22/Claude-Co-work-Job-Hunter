@@ -279,7 +279,7 @@ class Handler(SimpleHTTPRequestHandler):
             for j in jobs:
                 if j["materials_stage"] == "ready":
                     b = (DBMODE.db.get_materials(j["id"]) or {}).get("body") or {}
-                    for L in (b.get(materials_mod.final(b)) or {}).get("lines", []):
+                    for L in materials_mod.cur(b) if b.get(b.get("final") or "v2") else []:
                         flex.update(L.get("flex") or [])
             have = gaps_mod.have_text(materials_mod.profile_text(c), materials_mod.gold_text(c))
             return self._json({"jds": len(jds), "tools": gaps_mod.tally(jds, have, flex)})

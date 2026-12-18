@@ -603,6 +603,7 @@ def _run(job_id, cfg):
         body["usage"] = {"calls": len(meter), "tokens_in": sum(m["in"] for m in meter),
                          "tokens_out": sum(m["out"] for m in meter),
                          "api_usd": round(sum(m["usd"] or 0 for m in meter), 2), "by_call": meter}
+        export(job_id, body, cfg)
         db.set_materials(job_id, "ready", body)
     except Exception as e:  # noqa: BLE001 -- the card must show why
         if old.get(old.get("final") or "v2"):
@@ -681,6 +682,7 @@ def quick_tune(job_id, add, remove, cfg):
     body["problems"] = problems(body)
     body.setdefault("tuned", []).append({"add": add, "remove": remove, "changed": sorted(new), "seconds": round(time.time() - t0),
                                          "tokens_in": sum(x["in"] for x in meter), "tokens_out": sum(x["out"] for x in meter)})
+    export(job_id, body, cfg)
     db.set_materials(job_id, m.get("stage") or "ready", body)
     return body
 
@@ -711,6 +713,29 @@ def _replay(job, cfg):
     body["grade_v2"] = canned["grade_v2"]
     try_render(job["id"], body, profile)
     db.set_materials(job["id"], "ready", body)
+
+
+def _slug(s):
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def export(job_id, body, cfg):
+    """Copy the shipped PDF into a folder a person can find: <applications>/
+    <company>-<role>-<date>/<First_Last>_<Role>_Resume.pdf. The numbered PDF stays the backend's copy."""
+    import render
+    src = render.out_dir() / f"{job_id}.pdf"
+    job = db.get_job(job_id)
+    if not job or not src.exists() or body.get("pdf_error"):
+        return None
+    db_path = os.environ.get("JOBHUNT_DB")
+    root = Path(cfg.get("applications_dir") or (Path(db_path).parent if db_path else HERE / "state") / "applications")
+    role = re.sub(r"\s*[\(\[].*?[\)\]]", "", job["title"]).split(" - ")[0].strip() or job["title"]
+    folder = root / (body.get("export_dir") or f'{_slug(job["company"])}-{_slug(role)}-{time.strftime("%Y-%m-%d")}')
+    folder.mkdir(parents=True, exist_ok=True)
+    name = "_".join(w for w in re.split(r"\W+", (render.header(profile_text(cfg)).get("name") or ["Resume"])[0]) if w)
+    shutil.copyfile(src, folder / f'{name}_{"_".join(w.capitalize() if w.islower() else w for w in re.split(r"[^A-Za-z0-9+#]+", role) if w)}_Resume.pdf')
+    body["export_dir"] = folder.name
+    return folder
 
 
 def try_render(job_id, body, profile):
