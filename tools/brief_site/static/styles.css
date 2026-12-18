@@ -576,3 +576,8 @@ mark.cite.on{background:var(--accent);color:var(--accent-ink);border-radius:3px;
 .pvseed .kgo{align-self:flex-start}.pvcstat{font-size:12.5px;color:var(--fg-faint)}
 .pvletter{padding:22px 28px;overflow:auto;white-space:pre-wrap;font:15px/1.7 var(--serif)}
 .pvletter .faint{color:var(--fg-faint)}
+.tcomment{margin-top:6px}
+.tcomment input{width:100%;background:var(--bg-3);border:1px solid var(--line);border-radius:6px;color:var(--fg);font:inherit;font-size:13px;padding:5px 8px;outline:none}
+.tcomment input:focus{border-color:var(--line-2)}
+.treply{font-size:13px;color:var(--fg-dim);margin-top:4px}
+.treply:empty{display:none}

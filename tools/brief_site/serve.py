@@ -191,7 +191,7 @@ def ai_context():
     if open_leads:
         lines.append("TOP OPEN JOB LEADS:")
         lines += [f"- {L.get('title','')[:100]} ({L.get('age') or '?'}) {L.get('url','')}" for L in open_leads]
-    notes = _load("notes.json", {}).get("pinned", [])
+    notes = [n for n in _load("notes.json", {}).get("pinned", []) if _note_live(n)]
     if notes:
         lines.append("PINNED NOTES FROM THE SWEEPS:")
         lines += [f"- {n.get('date','')}: {re.sub(r'[*`]', '', n.get('text',''))[:220]}" for n in notes[:8]]
@@ -546,6 +546,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"reply": res.get("reply", ""), "engine": res.get("engine"),
                                "pins": made_pins, "wins": made_wins})
         return self._json({"error": "unknown endpoint"}, 404)
+
+
+def _note_live(n):
+    """Same rule as the landing page: shown until expires, else 7 days past its date."""
+    until = n.get("expires") or (date.fromisoformat(n["date"]) + timedelta(days=7)).isoformat()
+    return until >= dayclock.today()
 
 
 def _match_event(b):

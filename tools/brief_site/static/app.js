@@ -631,17 +631,41 @@ function viewTodayMain(v){
       if(t.mins) sb.appendChild(el("span","tag",`${t.mins} min`));
       if(t.deadline && t.deadline!=="UNKNOWN") sb.appendChild(el("span","tag hot",esc(t.deadline)));
       if(t.why) sb.appendChild(el("span",null,esc(t.why)));
-      m.appendChild(sb); r.appendChild(m); c.appendChild(r);
+      m.appendChild(sb);
+      if(t.comment) m.appendChild(taskComment(t));
+      r.appendChild(m); c.appendChild(r);
     });
     v.appendChild(c);
   }
 
-  const pinned=(S.notes.pinned||[]);
+  const pinned=(S.notes.pinned||[]).filter(noteLive);
   if(pinned.length){
     v.appendChild(el("h2","sec","Worth knowing"));
     pinned.forEach(n=>v.appendChild(el("div","note",
       `<span class="when">${esc(n.date)} · ${esc(n.from||"")}</span>${md(n.text)}`)));
   }
+}
+
+/* Comment box on a checklist item: goes to /api/ask with the item as context, reply shows inline. */
+function taskComment(t){
+  const f=el("form","tcomment"), q=el("input"), out=el("div","treply");
+  q.placeholder="Comment or question about this step…"; f.appendChild(q); f.appendChild(out);
+  f.onsubmit=async e=>{
+    e.preventDefault(); const text=q.value.trim(); if(!text) return;
+    q.value=""; q.disabled=true; out.textContent="Thinking…";
+    let r=null;
+    try{ r=await post("ask",{q:`About the checklist step "${t.label}" (${t.why||""}): ${text}`}); }catch(err){ r=null; }
+    q.disabled=false;
+    out.innerHTML = r ? `<b>you:</b> ${esc(text)}<br>${md(r.reply||"")}` : "Couldn't reach the dashboard server.";
+  };
+  return f;
+}
+
+/* A note stays on the landing page until its expires date; one written without
+   expires falls off 7 days after its date. The Notes tab still shows all of them. */
+function noteLive(n){
+  const until = n.expires || iso(new Date(parseISO(n.date).getTime() + 7*864e5));
+  return until >= todayISO();
 }
 
 function demoBar(v){
