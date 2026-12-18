@@ -153,6 +153,23 @@ def to_typ(lines, profile):
 
 
 # ------------------------------------------------------------------ build
+def chads(pdf):
+    """Words left alone on the last printed line of a wrapped paragraph ("tests."), read off
+    the PDF's text layout: a body-column line holding one word, right after a full line.
+    Needs pdftotext (ships with MiKTeX and poppler); without it, returns []."""
+    exe = shutil.which("pdftotext")
+    if not exe:
+        return []
+    r = subprocess.run([exe, "-layout", str(pdf), "-"], capture_output=True, text=True, errors="replace")
+    rows = r.stdout.splitlines()
+    out = []
+    for prev, row in zip(rows, rows[1:]):
+        words, indent = row.split(), len(row) - len(row.lstrip())
+        if len(words) == 1 and indent >= 10 and len(prev.rstrip()) > 70:
+            out.append(words[0])
+    return out
+
+
 def render(job_id, lines, profile, tight=False):
     """Write <db>-pdfs/<job_id>.pdf. Returns (path, engine, pages, layout) or raises.
     layout (pdflatex only): fill = share of the page height used, overfull = widths in pt
@@ -188,4 +205,5 @@ def render(job_id, lines, profile, tight=False):
     (OUT / f"{job_id}.{'tex' if eng == 'pdflatex' else 'typ'}").write_text(
         (work / ("resume.tex" if eng == "pdflatex" else "resume.typ")).read_text(encoding="utf-8"), encoding="utf-8")
     shutil.rmtree(work, ignore_errors=True)
+    layout["chads"] = chads(dest)
     return str(dest), eng, pages, layout

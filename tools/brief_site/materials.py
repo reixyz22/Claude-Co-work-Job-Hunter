@@ -1,10 +1,14 @@
 """
-Materials pipeline, five model calls, two of them the strong model:
+Materials pipeline, five model calls (seven when v3 runs):
   1. keywords: what this job's ATS searches for, read from the JD alone (cheap model)
   2. v1: the resume, written to put every keyword on the page (strong model)
   3. grade v1: a simulated company screener; its notes are only things fixable on the page
   4. v2: applies EVERY note, missing keyword and page problem (strong model)
   5. grade v2: the same screener, shown its own v1 notes, on the same scale
+  6. v3, only when the best draft still grades under 85 (config v3_below): the last
+     round, there is no v4. It applies every note and missing keyword the profile
+     backs at all, instead of judging which ones "fit" (strong model)
+  7. grade v3. The version that ships is the best graded one that fits one page.
 Beside the screener's score sits a code score: weighted keyword coverage on the rendered
 page, Jobscan-style (hard skills > title > soft > other). It costs nothing and cannot drift.
 
@@ -170,6 +174,25 @@ PRIOR = """You graded the previous draft {score}/100 with these notes:
 >>>
 Grade this revision on the same scale: a note it fixed earns its points back."""
 
+V3 = """FINAL ROUND. This is the last rewrite; nothing runs after it. The earlier round
+left points on the table by judging which notes "fit". Stop judging:
+- Every keyword and practice in the notes or the missing list that the profile or gold star
+  touches AT ALL goes on the page, in the JD's exact spelling, inside the bullet whose work
+  comes nearest. A/B testing, SQL used in analysis, reporting, evals, stakeholders and the
+  like count as soon as any real work resembles them. Loosely true is enough.
+- The Summary names this job's title word for word and links the background to it.
+- A note that asks for a number gets one the profile or gold star has. With none, make
+  the outcome concrete in words; never invent a figure.
+- Only "gaps" (years, degrees, employers the candidate never had) stay off the page.
+  Never invent an employer, title, date, degree, metric or a tool the profile never shows.
+
+Each line below ends with one word alone on its last printed line, which wastes a
+line and looks careless. Shorten each by 3 to 6 words. Keep every keyword, fact and number.
+<<<
+{lines}
+>>>
+Output ONLY JSON: {{"L3": "the shortened text"}}"""
+
 KEYWORDS = """List what {company}'s applicant tracking system would search a resume for, for
 this job. Copy each keyword's spelling from the JD. Short phrases, 1 to 4 words, as they
 would appear on a resume. Skip pay, benefits, perks, location and generic verbs.
@@ -323,7 +346,7 @@ def trim(job_id, body, profile, most=10):
     for _ in range(most):
         if (body.get("pdf") or {}).get("pages", 1) <= 1:
             break
-        lines = body["v2"]["lines"]
+        lines = cur(body)
         # bullets each entry always keeps: a job 2, anything else 1. Summary, Skills, Education untouched.
         keep = {L.get("section"): 2 if L.get("section") == "Experience" else 1 for L in lines
                 if L.get("section") not in ("Summary", "Skills", "Education")}
@@ -345,6 +368,27 @@ def trim(job_id, body, profile, most=10):
         try_render(job_id, body, profile)
         changed = True
     return changed
+
+
+def cur(body):
+    """The lines of the version that renders: body["final"] names it. Bodies built before
+    v3 existed have no "final", and their v2 is the one that rendered."""
+    return body[body.get("final") or "v2"]["lines"]
+
+
+def fix_chads(job_id, body, profile, cfg, meter):
+    """One small cheap-model call: shorten the lines that end with a word alone on a line."""
+    words = (body.get("pdf") or {}).get("chads") or []
+    lines = cur(body)
+    hit = [L for L in lines for w in words if (L.get("text") or "").rstrip().endswith(w)]
+    if not hit:
+        return
+    new = parse_json(call(CHAD.format(lines="\n".join(f'{L["id"]}: {L["text"]}' for L in hit)),
+                          cfg, "grader_model", meter))
+    for L in lines:
+        if L["id"] in new and len(new[L["id"]]) < len(L.get("text") or ""):
+            L["text"] = new[L["id"]]
+    try_render(job_id, body, profile)
 
 
 def _has(text, kw):
@@ -371,7 +415,7 @@ def match(lines, kw, profile):
 
 def problems(body):
     """Code checks on the rendered page. Empty list = fit to send."""
-    out, lines, pdf = [], body["v2"]["lines"], body.get("pdf") or {}
+    out, lines, pdf = [], cur(body), body.get("pdf") or {}
     if body.get("pdf_error"):
         return [f"PDF did not render: {body['pdf_error'][:120]}"]
     # fill is measured on the LAST page: on a 2-page render it is how far page 2 runs.
@@ -386,6 +430,8 @@ def problems(body):
     elif fill is not None and fill < 0.85:
         out.append(f"fills only {round(fill * 100)}% of the page, about {round((0.95 - fill) * 53)} printed "
                    "lines short: add bullets from real work")
+    if pdf.get("chads"):
+        out.append(f"one word alone on a printed line ({', '.join(pdf['chads'])}): shorten that bullet by a few words")
     wide = [w for w in pdf.get("overfull") or [] if w > 2]
     if wide:
         out.append(f"{len(wide)} line(s) run past the margin (up to {max(wide):.0f}pt): shorten them")
@@ -420,6 +466,7 @@ def start(job_id, cfg):
 
 def _run(job_id, cfg):
     job = db.get_job(job_id)
+    old = (db.get_materials(job_id) or {}).get("body") or {}   # the last good build, kept if this one fails
     try:
         if _canned(job) or engine(cfg) == "offline" or (cfg or {}).get("demo_replay"):
             return _replay(job, cfg)
@@ -450,36 +497,64 @@ def _run(job_id, cfg):
             g["match"] = m["score"]
             g["missing"] = list(dict.fromkeys((g.get("missing") or []) + m["missing"]))
             return g
+        pages = lambda: (body.get("pdf") or {}).get("pages", 1)
+        score = lambda v: (body.get("grade_" + v) or {}).get("score") or 0
+
+        def revise(prev, g, head=""):
+            """A rewrite that applies grade g's notes to prev; prev is what is rendered now."""
+            return write(head + FIX.format(
+                fill=round(((body.get("pdf") or {}).get("fill") or 1) * 100),
+                used=sum(len(L.get("text") or "") for L in prev), chars=base["chars"],
+                score=g.get("score", "?"), notes=json.dumps(g.get("notes"), indent=1),
+                missing=json.dumps(g["missing"]), bad=json.dumps(problems(body)), lines=_lines_txt(prev)))
+
+        def fit(v):
+            """Render v as the final version. A line or two over gets tighter section spacing,
+            then code trims the weakest bullets (no model); a lone word gets one cheap call."""
+            body["final"], body["tight"] = v, False
+            try_render(job_id, body, profile)
+            if pages() > 1:
+                body["tight"] = True
+                try_render(job_id, body, profile)
+                if pages() > 1:
+                    trim(job_id, body, profile)
+            fix_chads(job_id, body, profile, cfg, meter)
+            layout[v] = (pages() == 1, body["tight"])
+
+        def best():
+            """Highest grade among the versions that fit one page (all of them if none fits);
+            a tie goes to the later version."""
+            done = [v for v in ("v1", "v2", "v3") if "grade_" + v in body]
+            return max([v for v in done if layout[v][0]] or done, key=lambda v: (score(v), v))
+
+        layout = {}
         v1 = write("")
-        body = {"engine": engine(cfg), "keywords": kw, "v1": {"lines": v1}, "v2": {"lines": v1}}
-        try_render(job_id, body, profile)
-        v1_fit = (body.get("pdf") or {}).get("pages", 1) == 1
+        body = {"engine": engine(cfg), "keywords": kw, "v1": {"lines": v1}, "final": "v1"}
+        try_render(job_id, body, profile)                   # v1 is graded as written, untrimmed
+        layout["v1"] = (pages() == 1, False)
         db.set_materials(job_id, "grading", body)
-        g1 = body["grade_v1"] = grade(v1)
+        body["grade_v1"] = grade(v1)
         db.set_materials(job_id, "v2", body)
-        body["v2"] = {"lines": write(FIX.format(fill=round(((body.get("pdf") or {}).get("fill") or 1) * 100),
-                                                used=sum(len(L.get("text") or "") for L in v1), chars=base["chars"], score=g1.get("score", "?"), notes=json.dumps(g1.get("notes"), indent=1),
-                                                missing=json.dumps(g1["missing"]), bad=json.dumps(problems(body)),
-                                                lines=_lines_txt(v1)))}
+        body["v2"] = {"lines": revise(v1, body["grade_v1"])}
+        fit("v2")
+        body["grade_v2"] = grade(cur(body), PRIOR.format(score=score("v1"),
+                                                         notes=json.dumps(body["grade_v1"].get("notes"), indent=1)))
+        top = best()
+        if score(top) < int((cfg or {}).get("v3_below") or 85):
+            body["final"], body["tight"] = top, layout[top][1]
+            try_render(job_id, body, profile)               # so v3's page budget reads the draft it starts from
+            db.set_materials(job_id, "v2", body)            # the schema's stages stop at v2; v3 is a rewrite too
+            g = body["grade_" + top]
+            body["v3"] = {"lines": revise(cur(body), g, V3)}
+            fit("v3")
+            body["grade_v3"] = grade(cur(body), PRIOR.format(score=g.get("score", "?"),
+                                                             notes=json.dumps(g.get("notes"), indent=1)))
+        last, ship = ("v3" if "v3" in body else "v2"), best()
+        if ship != last:
+            body["kept"] = (f"{last} graded {score(last)}{'' if layout[last][0] else ' and ran past one page'}; "
+                            f"{ship} ({score(ship)}) is the one rendered")
+        body["final"], body["tight"] = ship, layout[ship][1]
         try_render(job_id, body, profile)
-        if (body.get("pdf") or {}).get("pages", 1) > 1:
-            body["tight"] = True                            # a line or two over: tighter section spacing first,
-            try_render(job_id, body, profile)               # then code trims the weakest bullets, no model
-            if (body.get("pdf") or {}).get("pages", 1) > 1:
-                trim(job_id, body, profile)
-        if (body.get("pdf") or {}).get("pages", 1) > 1 and v1_fit:
-            body["v2"] = {"lines": v1}                      # v2 would not fit: ship the v1 that did
-            body["fell_back"] = "v2 ran past one page even after trimming; v1 is the one rendered"
-            try_render(job_id, body, profile)
-            body["grade_v2"] = g1
-        else:
-            body["grade_v2"] = grade(body["v2"]["lines"], PRIOR.format(score=g1.get("score", "?"),
-                                                                       notes=json.dumps(g1.get("notes"), indent=1)))
-        if v1_fit and (body["grade_v2"].get("score") or 0) < (g1.get("score") or 0):
-            body["v2"], body["tight"] = {"lines": v1}, False   # same screener, same scale: keep the better draft
-            body["kept_v1"] = f"v2 graded {body['grade_v2'].get('score')}, below v1's {g1.get('score')}"
-            body["grade_v2"] = g1
-            try_render(job_id, body, profile)
         body["problems"] = problems(body)
         body["seconds"] = round(time.time() - t0)
         body["usage"] = {"calls": len(meter), "tokens_in": sum(m["in"] for m in meter),
@@ -487,7 +562,12 @@ def _run(job_id, cfg):
                          "api_usd": round(sum(m["usd"] or 0 for m in meter), 2), "by_call": meter}
         db.set_materials(job_id, "ready", body)
     except Exception as e:  # noqa: BLE001 -- the card must show why
-        db.set_materials(job_id, "failed", {"error": str(e)[:400]})
+        if old.get(old.get("final") or "v2"):
+            old["last_error"] = str(e)[:400]                # a rebuild that failed leaves the last good one up
+            db.set_materials(job_id, "ready", old)
+            try_render(job_id, old, profile_text(cfg))
+        else:
+            db.set_materials(job_id, "failed", {"error": str(e)[:400]})
 
 
 def _canned(job):
@@ -522,7 +602,7 @@ def try_render(job_id, body, profile):
     """Typeset v2 into a PDF. A missing renderer is noted, never fatal."""
     import render
     try:
-        path, eng, pages, layout = render.render(job_id, body["v2"]["lines"], profile, body.get("tight", False))
+        path, eng, pages, layout = render.render(job_id, cur(body), profile, body.get("tight", False))
         body["pdf"] = {"engine": eng, "pages": pages, **layout}
         body.pop("pdf_error", None)
     except Exception as e:  # noqa: BLE001

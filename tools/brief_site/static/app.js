@@ -193,7 +193,7 @@ async function sendBuild(L, on, note){
   S.buildreqs = res.buildreqs; S.pending = res.pending;
   if(res.status) S.buildstatus = res.status;
   const building = on && ((S.buildstatus||{})[buildKey(L)]||{}).state==="building";
-  toast(on ? (building ? `<b>⏳</b> ${esc(L.title||"Lead")}: ${(S.stats||{}).db ? "v1 draft → simulated ATS grade → v2" : "building now with Claude Code"}`
+  toast(on ? (building ? `<b>⏳</b> ${esc(L.title||"Lead")}: ${(S.stats||{}).db ? "v1 draft → simulated ATS grade → v2 (→ v3 if under 85)" : "building now with Claude Code"}`
                        : `<b>🛠</b> ${esc(L.title||"Lead")}: materials requested · built on the next sweep`)
            : "<b>↩</b> Materials request cancelled");
   paintTabs(); paint();
@@ -203,7 +203,7 @@ function buildBtn(L){
   const on = isBuildReq(L);
   const st = (S.buildstatus||{})[buildKey(L)] || {};
   if(on && st.state==="building" && st.stage){
-    const steps = [["v1","v1 draft"],["grading","ATS grade"],["v2","v2 fix"]];
+    const steps = [["v1","v1 draft"],["grading","ATS grade"],["v2","v2/v3 fix"]];
     const at = steps.findIndex(x=>x[0]===st.stage);
     const b = el("button","bbtn on busy pipe", steps.map((x,i)=>
       `<span class="${i<at?"did":i===at?"now":""}">${i<at?"✓":i===at?"⏳":"·"} ${x[1]}</span>`).join(" → "));
@@ -243,7 +243,7 @@ async function pollBuilds(){
   S.buildreqs = r.buildreqs||{}; S.buildstatus = r.status||{}; S.buildInstant = !!r.instant;
   const now = Object.values(S.buildstatus).filter(s=>s.state==="building").length;
   if(before && now < before){ S.leads = (await get("leads")) || S.leads;
-    toast("<b>✓</b> Materials ready: v1 → graded → v2. Click Preview."); }
+    toast("<b>✓</b> Materials ready. Click Preview."); }
   if(before || now) paint();
 }
 (function tick(){   // fast while a SQLite-mode build is running, slow otherwise
@@ -705,11 +705,11 @@ async function openPreview(jid, startView, startLine){
   let d=await get("materials/"+jid);
   if(!d||!d.materials||!d.materials.body){ toast("<b>!</b> No materials yet"); return; }
   const J=d.job, jd=(J.jd||"").replace(/\*\*/g,""), prof=d.profile||"";
-  let B=d.materials.body, view=startView||"doc", active=startLine||null, pdfBust=Date.now(), tried=false;
+  let B=d.materials.body, F=B.final||"v2", view=startView||"doc", active=startLine||null, pdfBust=Date.now(), tried=false;
   const ov=el("div","pv"); ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
   const box=el("div","pvbox"); ov.appendChild(box);
   document.addEventListener("keydown", function k(e){ if(e.key==="Escape"){ ov.remove(); document.removeEventListener("keydown",k);} });
-  const VIEWS=[["doc","Document"],["cite","v2 + citations"],["grade","v1 + grader notes"],["cover","Cover letter"]];
+  const VIEWS=[["doc","Document"],["cite",F+" + citations"],["grade","v1 + grader notes"],["cover","Cover letter"]];
 
   function lineCard(x, notes){
     const ns=notes[x.id]||[];
@@ -723,35 +723,38 @@ async function openPreview(jid, startView, startLine){
       ${ns.map(n=>`<div class="pvnote ${n.severity}">✎ ${esc(n.fix)}</div>`).join("")}</div>`;
   }
   function gaps(){
-    const m1=(B.grade_v1||{}).missing||[], m2=(B.grade_v2||{}).missing||[];
+    const m1=(B.grade_v1||{}).missing||[], m2=(B["grade_"+F]||{}).missing||[];
     const all=[...new Set([...m1,...m2])];
     if(!all.length) return "";
     return `<div class="pvgaps"><h4>Gaps → learning list</h4>
       <p>Keywords the screener wanted. Never claimed on the resume; study these if this one lands a screen.</p>
       ${all.map(g=>`<div class="gap${m2.includes(g)?" open":""}"><span>${m2.includes(g)?"○":"✓"}</span>${esc(g)}
-        <small>${m2.includes(g)?"still missing in v2":"added in v2"}</small></div>`).join("")}</div>`;
+        <small>${m2.includes(g)?"still missing in "+F:"added by "+F}</small></div>`).join("")}</div>`;
   }
   function draw(){
-    const ver = view==="grade" ? "v1" : "v2";
+    const ver = view==="grade" ? "v1" : F;
     const lines=(B[ver]||{}).lines||[], G=B["grade_"+ver]||{}, notes={};
     (G.notes||[]).forEach(n=>{ (notes[n.line]=notes[n.line]||[]).push(n); });
-    const g1=(B.grade_v1||{}).score, g2=(B.grade_v2||{}).score;
+    const vs=["v1","v2","v3"].filter(v=>B["grade_"+v]);
     const unbacked=((B.v1||{}).lines||[]).filter(x=>!x.profile_ok).length;
     let h=`<div class="pvhead"><div><div class="pvt">${esc(J.company)} — ${esc(J.title)}</div>
-      <div class="pvs">${esc(G.screener||(B.grade_v2||{}).screener||"simulated ATS")} · engine: ${esc(B.engine||"?")}${B.seconds?` · ${B.seconds}s`:""}${B.usage?` · ${B.usage.calls} model calls, ${Math.round(B.usage.tokens_in/1000)}K tokens in`:""}
+      <div class="pvs">${esc(G.screener||(B["grade_"+F]||{}).screener||"simulated ATS")} · engine: ${esc(B.engine||"?")}${B.seconds?` · ${B.seconds}s`:""}${B.usage?` · ${B.usage.calls} model calls, ${Math.round(B.usage.tokens_in/1000)}K tokens in`:""}
       ${B.pdf?` · PDF: ${esc(B.pdf.engine)}, ${B.pdf.pages} page${B.pdf.pages===1?"":"s"}`:""}</div></div>
-      <div class="pvscore"><span class="sc ${g1<80?"bad":""}">v1 ${g1??"?"}</span><span class="arr">→</span><span class="sc ${g2<80?"bad":"good"}">v2 ${g2??"?"}</span><span class="arr">keywords ${(B.grade_v2||{}).match??"?"}%</span></div>
+      <div class="pvscore">${vs.map(v=>{ const g=B["grade_"+v].score;
+          return `<span class="sc ${g<80?"bad":v===F?"good":""}${v===F?" ship":""}" title="${v===F?"this version is the one rendered":""}">${v} ${g??"?"}</span>`; }).join(`<span class="arr">→</span>`)}
+        <span class="arr">keywords ${(B["grade_"+F]||{}).match??"?"}%</span></div>
       <div class="pvtog">${VIEWS.map(([k,l])=>`<button data-v="${k}" aria-pressed="${view===k}">${l}</button>`).join("")}</div>
       <button class="pvx" title="Close (Esc)">✕</button></div>`;
-    if((B.problems||[]).length) h+=`<div class="pvmiss bad">⚠ <b>Not ready to send.</b> The page check still fails after two fix rounds: ${B.problems.map(esc).join(" · ")}</div>`;
-    if(view==="grade" && unbacked) h+=`<div class="pvmiss bad">⚠ ${unbacked} ${unbacked>1?"lines cite":"line cites"} a profile fact that isn't in your profile. Code caught it, not the model: likely invented. Gone in v2.</div>`;
+    if((B.problems||[]).length) h+=`<div class="pvmiss bad">⚠ <b>Not ready to send.</b> The page check still fails after every fix round: ${B.problems.map(esc).join(" · ")}</div>`;
+    if(view==="grade" && unbacked) h+=`<div class="pvmiss bad">⚠ ${unbacked} ${unbacked>1?"lines cite":"line cites"} a profile fact that isn't in your profile. Code caught it, not the model: likely invented.</div>`;
+    if(B.kept) h+=`<div class="pvmiss">Shipping ${esc(F)}: ${esc(B.kept)}.</div>`;
     if(view==="doc"){
       const pdf = B.pdf ? `<iframe class="pvpdf" src="/api/pdf/${J.id}?t=${pdfBust}#pagemode=none&navpanes=0&toolbar=0&view=FitH"></iframe>`
         : `<div class="pvnopdf">${B.pdf_error?`<b>PDF not rendered.</b> ${esc(B.pdf_error)}`:"Typesetting…"}</div>`;
       h+=`<div class="pvdocgrid"><div class="pvpdfwrap">${pdf}</div><aside>${gaps()}
-        <div class="pvgaps"><h4>Every line is cited</h4>${((B.v2||{}).lines||[]).map(x=>{ const ok=x.profile_ok&&(x.jd_ok||!x.jd), t=x.text||[x.role,x.sub].filter(Boolean).join(", ");
+        <div class="pvgaps"><h4>Every line is cited</h4>${((B[F]||{}).lines||[]).map(x=>{ const ok=x.profile_ok&&(x.jd_ok||!x.jd), t=x.text||[x.role,x.sub].filter(Boolean).join(", ");
            return `<div class="gap ${ok?"":"open"}"><span>${ok?"✓":"✗"}</span>${esc(t.slice(0,70))}${t.length>70?"…":""}</div>`; }).join("")}
-        <p>Click <b>v2 + citations</b> to see each line next to the JD sentence and the profile fact behind it.</p></div></aside></div>`;
+        <p>Click <b>${F} + citations</b> to see each line next to the JD sentence and the profile fact behind it.</p></div></aside></div>`;
     } else if(view==="cover"){
       const C=B.cover_letter;
       h+=`<div class="pvcover"><div class="pvseed"><h4>Seed it in your words</h4>

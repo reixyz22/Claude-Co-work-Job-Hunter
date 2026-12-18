@@ -316,8 +316,8 @@ class Handler(SimpleHTTPRequestHandler):
             jid = int(body.get("id") or 0)
             m = DBMODE.db.get_materials(jid) or {}
             b = m.get("body") or {}
-            if not b.get("v2"):
-                return self._json({"error": "no v2 to render"}, 400)
+            if not b.get(b.get("final") or "v2"):
+                return self._json({"error": "no final version to render"}, 400)
             materials_mod.try_render(jid, b, materials_mod.profile_text(cfg()))
             DBMODE.db.set_materials(jid, m["stage"], b)
             return self._json({"ok": "pdf" in b, "pdf": b.get("pdf"), "error": b.get("pdf_error")})

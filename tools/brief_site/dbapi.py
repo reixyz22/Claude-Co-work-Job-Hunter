@@ -12,7 +12,7 @@ from datetime import date
 import db
 
 STAGE_LABEL = {"v1": "Drafting v1", "grading": "ATS grader reading v1",
-               "v2": "Writing v2 from the grader's notes", "ready": "Ready", "failed": "Failed"}
+               "v2": "Rewriting from the grader's notes (v2, then v3 if under 85)", "ready": "Ready", "failed": "Failed"}
 
 
 def _age(iso):

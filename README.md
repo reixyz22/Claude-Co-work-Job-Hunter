@@ -262,7 +262,7 @@ Measured cost of one sweep: *to be published after the 0.4.0 test runs.*
   - `db/schema.sql` plus `db/db.py` replace markdown parsing.
   - Company aliases, auto-yellow for ghosting, milestones.
   - Dashboard clicks write the DB directly.
-- **Two-pass materials:** v1 → a grader sub-agent simulating the company's ATS → v2. Every line carries a JD citation and a profile citation, and code verifies both.
+- **Two-pass materials:** v1 → a grader sub-agent simulating the company's ATS → v2, plus one last v3 round only when the best draft still grades under 85. The best-graded version that fits one page ships. Every line carries a JD citation and a profile citation, and code verifies both.
 - **Materials preview:**
   - the full LaTeX document
   - gaps → learning list
