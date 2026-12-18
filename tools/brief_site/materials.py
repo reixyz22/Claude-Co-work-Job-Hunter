@@ -731,7 +731,7 @@ def _replay(job, cfg):
 
 
 def _slug(s):
-    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"['\u2019]", "", s.lower())).strip("-")   # Master's -> masters
 
 
 def export(job_id, body, cfg):
@@ -748,7 +748,8 @@ def export(job_id, body, cfg):
     folder = root / (body.get("export_dir") or f'{_slug(job["company"])}-{_slug(role)}-{time.strftime("%Y-%m-%d")}')
     folder.mkdir(parents=True, exist_ok=True)
     name = "_".join(w for w in re.split(r"\W+", (render.header(profile_text(cfg)).get("name") or ["Resume"])[0]) if w)
-    stem = f'{name}_{"_".join(w.capitalize() if w.islower() else w for w in re.split(r"[^A-Za-z0-9+#]+", role) if w)}'
+    words = re.split(r"[^A-Za-z0-9+#]+", re.sub(r"['\u2019]", "", role))      # Master's -> Masters
+    stem = f'{name}_{"_".join(w.capitalize() if w.islower() else w for w in words if w)}'
     shutil.copyfile(src, folder / f"{stem}_Resume.pdf")
     if (render.out_dir() / f"{job_id}-letter.pdf").exists():
         shutil.copyfile(render.out_dir() / f"{job_id}-letter.pdf", folder / f"{stem}_Cover_Letter.pdf")
